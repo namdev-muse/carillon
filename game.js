@@ -1,4 +1,4 @@
-// Carillon v0.2.0 — a 3D bell-ringing wave puzzle (Three.js).
+// Carillon v0.3.0 — a 3D bell-ringing wave puzzle (Three.js).
 //
 // An alpine village square at dusk. The tower holds bells on a
 // grid; each turn the player taps ONE bell to ring it. The ring
@@ -70,6 +70,12 @@ const state = {
   lastDenialAt: 0,
   wave: null, // active wave animation { path, note, t, dur }
   gatherT: 0,
+  hoverBellId: null, // bell highlighted by button hover or canvas hover
+  warnedDeadlines: new Set(), // listener ids already warned at due<=1
+  warnedLastTurn: false, // the one-turn-left warning fired this run
+  pointerX: -1, // last canvas pointer position (for hover raycast)
+  pointerY: -1,
+  pointerDirty: false,
 };
 
 const NOTE_FREQ = { C: 261.63, D: 293.66, E: 329.63, F: 349.23, G: 392.0, A: 440.0 };
@@ -155,6 +161,10 @@ const SFX = {
   ring(note) { bellTone(note, 0.5); },
   satisfied(note) { bellTone(note, 0.35, 0.12); tone(880, 0.25, 'sine', 0.1, null, 0.05); },
   denied() { tone(140, 0.16, 'triangle', 0.22, 90); },
+  // Wrong note: a dissonant minor second — the wave was swallowed.
+  wrong() { tone(220, 0.3, 'triangle', 0.16, null, 0); tone(233.08, 0.3, 'triangle', 0.14, null, 0.02); },
+  // The wave faded past the square unheard: a soft falling tone.
+  miss() { tone(330, 0.4, 'sine', 0.1, 196); },
   click() { tone(660, 0.05, 'sine', 0.08); },
   win() {
     ['C', 'E', 'G', 'A'].forEach((n, i) => bellTone(n, 0.4, i * 0.16));
@@ -212,6 +222,7 @@ let bellViews = []; // per bell { group, bell, plaque, arrow, base }
 let listenerViews = []; // per listener { group, body, bubble, bubbleTex }
 let gustViews = [];
 let waveMesh = null; // travelling golden arc
+let waveHead = null; // bright head at the wave front (legibility)
 let waveTrail = []; // fading discs along the path
 let leafPool = null;
 let windVane = null; // { group, arrow }
@@ -402,14 +413,20 @@ function initThree() {
   boardGroup = new THREE.Group();
   scene.add(boardGroup);
 
-  // The travelling wave: a golden arc that rides the path.
+  // The travelling wave: a golden arc that rides the path, with a
+  // bright head so the front reads at a glance (M3 wave legibility).
   waveMesh = new THREE.Mesh(
-    new THREE.TorusGeometry(0.55, 0.09, 10, 32, Math.PI * 1.5),
+    new THREE.TorusGeometry(0.55, 0.14, 10, 32, Math.PI * 1.5),
     new THREE.MeshBasicMaterial({ color: 0xf5b942, transparent: true, opacity: 0 }),
   );
   waveMesh.rotation.x = -Math.PI / 2;
   waveMesh.rotation.z = Math.PI * 0.75;
   scene.add(waveMesh);
+  waveHead = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0 }),
+  );
+  scene.add(waveHead);
 
   // Drifting leaves, blown by the wind.
   leafPool = buildLeaves(46);
@@ -857,7 +874,7 @@ function buildLevelView(level) {
     group.add(ring);
     group.position.set(w.x, 0, w.z);
     boardGroup.add(group);
-    listenerViews.push({ listener, group, body, bubble, bubbleTex, ring, gathered: false, walkT: 0, home: new THREE.Vector3(w.x, 0, w.z) });
+    listenerViews.push({ listener, group, body, bubble, bubbleTex, ring, gathered: false, walkT: 0, shakeT: 0, home: new THREE.Vector3(w.x, 0, w.z) });
   });
 
   // Wind vane points at the level wind (or rests north when calm).
@@ -935,6 +952,7 @@ function startWaveAnimation(path, note) {
   state.wave = { path, note, t: 0, dur: Math.max(0.45, path.length * 0.09) };
   waveMesh.material.opacity = 0.95;
   waveMesh.material.color.setHex(0xf5b942);
+  waveHead.material.opacity = 1;
 }
 function updateWave(dt) {
   if (!state.wave) return;
@@ -946,6 +964,11 @@ function updateWave(dt) {
   const wp = cellToWorld(cell.x, cell.y);
   waveMesh.position.set(wp.x, 0.12, wp.z);
   waveMesh.material.opacity = 0.95 * (1 - k * 0.5);
+  // The head rides the front and pulses as the wave arrives.
+  waveHead.position.set(wp.x, 0.22, wp.z);
+  const pulse = 0.8 + 0.35 * Math.sin(w.t * 22);
+  waveHead.scale.setScalar(Math.max(0.6, pulse));
+  waveHead.material.opacity = 1 - k * 0.4;
   // Trail discs on crossed cells.
   if (w.lastIdx !== idx) {
     for (let i = (w.lastIdx === undefined ? 0 : w.lastIdx + 1); i <= idx; i++) {
@@ -953,7 +976,7 @@ function updateWave(dt) {
       const p = cellToWorld(c.x, c.y);
       const disc = new THREE.Mesh(
         new THREE.CircleGeometry(0.5, 20),
-        new THREE.MeshBasicMaterial({ color: 0xf5b942, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ color: 0xf5b942, transparent: true, opacity: 0.7, side: THREE.DoubleSide }),
       );
       disc.rotation.x = -Math.PI / 2;
       disc.position.set(p.x, 0.03, p.z);
@@ -965,20 +988,33 @@ function updateWave(dt) {
   if (k >= 1) {
     state.wave = null;
     waveMesh.material.opacity = 0;
+    waveHead.material.opacity = 0;
   }
 }
 function updateWaveTrail(dt) {
   for (let i = waveTrail.length - 1; i >= 0; i--) {
     const t = waveTrail[i];
     t.life += dt;
-    t.mesh.material.opacity = Math.max(0, 0.55 - t.life * 0.9);
-    if (t.life > 0.65) {
+    t.mesh.material.opacity = Math.max(0, 0.7 - t.life * 0.75);
+    if (t.life > 0.95) {
       scene.remove(t.mesh);
       t.mesh.geometry.dispose();
       t.mesh.material.dispose();
       waveTrail.splice(i, 1);
     }
   }
+}
+// Clear any in-flight wave when a new tune starts (restart / new level).
+function clearWaveFx() {
+  state.wave = null;
+  if (waveMesh) waveMesh.material.opacity = 0;
+  if (waveHead) waveHead.material.opacity = 0;
+  for (const t of waveTrail) {
+    scene.remove(t.mesh);
+    t.mesh.geometry.dispose();
+    t.mesh.material.dispose();
+  }
+  waveTrail.length = 0;
 }
 
 // ------------------------------------------------------------------ feedback
@@ -1010,14 +1046,16 @@ function popAt(screenX, screenY, text, kind = '') {
   el.style.left = screenX + 'px';
   el.style.top = screenY + 'px';
   pops.appendChild(el);
-  setTimeout(() => el.remove(), 950);
+  // 1500ms: long enough to read (and for the render check to see
+  // it under slow swiftshader frames), short enough to stay a pop.
+  setTimeout(() => el.remove(), 1500);
 }
 function screenOf(world) {
   const v = new THREE.Vector3(world.x, world.y, world.z).project(camera);
   return { x: (v.x * 0.5 + 0.5) * window.innerWidth, y: (-v.y * 0.5 + 0.5) * window.innerHeight };
 }
 function feelInfo() {
-  return { trauma: state.trauma, hitStop: performance.now() < state.hitStopUntil, wave: !!state.wave };
+  return { trauma: state.trauma, hitStop: performance.now() < state.hitStopUntil, wave: !!state.wave, hover: state.hoverBellId };
 }
 
 // ------------------------------------------------------------------ game flow
@@ -1069,6 +1107,10 @@ function startLevelById(id, opts = {}) {
   state.runTime = 0;
   state.phase = 'playing';
   state.paused = false;
+  state.hoverBellId = null;
+  state.warnedDeadlines = new Set();
+  state.warnedLastTurn = false;
+  clearWaveFx();
   buildLevelView(level);
   buildBellButtons(level);
   syncLevelView(true);
@@ -1090,12 +1132,22 @@ function doRing(bellId, via) {
   if (!ok) {
     const reason = state.run.deniedReason || 'none';
     SFX.denied();
+    addTrauma(0.08);
     state.lastDenialAt = performance.now();
     toast(`${DENIED_TITLE[reason] || 'Cannot ring'} — ${DENIED_TEXT[reason] || DENIED_TEXT.none}`);
     const view = bellViews.find((v) => v.bell.id === bellId);
     if (view) {
       const s = screenOf(new THREE.Vector3(view.group.position.x, 2.2, view.group.position.z));
       popAt(s.x - 30, s.y - 20, DENIED_TITLE[reason] || 'Cannot ring', 'bad');
+    }
+    // The brass button shakes its head too — the denial reads on
+    // both the bell and the button.
+    const btn = document.querySelector(`.bell-btn[data-bell="${bellId}"]`);
+    if (btn) {
+      btn.classList.remove('denied');
+      void btn.offsetWidth; // restart the shake animation
+      btn.classList.add('denied');
+      setTimeout(() => btn.classList.remove('denied'), 350);
     }
     syncLevelView();
     return false;
@@ -1116,9 +1168,47 @@ function doRing(bellId, via) {
     const wp = cellToWorld(first.x, first.y);
     spawnBurst(wp.x, 0.4, wp.z, 6, 0xf5b942, 1.2, 0.08);
   }
-  // Gust bend: a soft whoosh when the wave bent.
-  if (ev && ev.path && ev.path.some((c) => state.run.grid.cells[c.y * state.run.grid.cols + c.x].kind === '~')) {
+  // Gust bend: the wave turns where it crosses a gust cell — mark
+  // the bend so the wind reads, don't just whoosh.
+  const grid = state.run.grid;
+  const bendCell = ev && ev.path && ev.path.find((c) => grid.cells[c.y * grid.cols + c.x].kind === '~');
+  if (bendCell) {
     SFX.gust();
+    const bp = cellToWorld(bendCell.x, bendCell.y);
+    spawnBurst(bp.x, 0.5, bp.z, 8, 0x9fb0cc, 1.4, 0.09);
+    const bs = screenOf(new THREE.Vector3(bp.x, 0.8, bp.z));
+    popAt(bs.x - 40, bs.y - 30, 'Wind bends the wave', '');
+  }
+  // Wrong note: the wave reached a listener who wanted another
+  // note and was swallowed. Name them, show it, sound it — a
+  // wasted ring must never look like nothing happened.
+  if (ev && ev.reached && ev.reached.length && (!ev.satisfied || !ev.satisfied.length)) {
+    const absorbed = state.run.level.listeners.find((l) => l.id === ev.reached[0]);
+    const lv = absorbed && listenerViews.find((v) => v.listener.id === absorbed.id);
+    if (lv) {
+      lv.shakeT = 0.0001;
+      const wp = new THREE.Vector3(lv.group.position.x, 1.2, lv.group.position.z);
+      spawnBurst(wp.x, 1.2, wp.z, 10, 0xc96a5e, 1.4, 0.09);
+      const s = screenOf(wp);
+      popAt(s.x - 30, s.y - 40, 'Wrong note!', 'bad');
+    }
+    if (absorbed) {
+      toast(`${absorbed.name} wanted ${absorbed.note} — the ${bell.note} wave was swallowed.`);
+    }
+    SFX.wrong();
+    addTrauma(0.18);
+  }
+  // The wave faded past the square unheard.
+  if (ev && (!ev.reached || !ev.reached.length) && (!ev.satisfied || !ev.satisfied.length)) {
+    SFX.miss();
+    addTrauma(0.06);
+    toast('The wave faded past the square — no listener heard it.');
+    if (ev.path && ev.path.length) {
+      const last = ev.path[ev.path.length - 1];
+      const lp = cellToWorld(last.x, last.y);
+      const s = screenOf(new THREE.Vector3(lp.x, 0.8, lp.z));
+      popAt(s.x - 34, s.y - 30, 'No one heard it', 'bad');
+    }
   }
   if (ev && ev.satisfied && ev.satisfied.length) {
     for (const lid of ev.satisfied) {
@@ -1127,7 +1217,7 @@ function doRing(bellId, via) {
         const wp = new THREE.Vector3(lv.group.position.x, 1.2, lv.group.position.z);
         spawnBurst(wp.x, 1.2, wp.z, 14, 0xe8c85a, 1.8, 0.1);
         const s = screenOf(wp);
-        popAt(s.x - 24, s.y - 40, 'Heard!', 'good');
+        popAt(s.x - 24, s.y - 40, 'Heard! +300', 'good');
       }
     }
     SFX.satisfied(bell.note);
@@ -1136,7 +1226,18 @@ function doRing(bellId, via) {
     flash();
   }
   syncLevelView();
-  updateHud();
+  // The update right after a ring suppresses the deadline/last-turn
+  // warnings: the ring's own toast (wrong note, nobody heard, ...)
+  // must be readable first. The warnings fire on the next periodic
+  // HUD tick instead (within a second), still once per tune.
+  updateHud(true);
+  // The listener board pulses on the pip that just flipped.
+  if (ev && ev.satisfied && ev.satisfied.length) {
+    for (const lid of ev.satisfied) {
+      const pip = document.querySelector(`.listener-pip[data-listener="${lid}"]`);
+      if (pip) pip.classList.add('pulse');
+    }
+  }
   checkRunEnd();
   return true;
 }
@@ -1193,6 +1294,8 @@ function checkRunEnd() {
 
 function restartLevel() {
   if (!state.run) return;
+  ensureAudio();
+  SFX.click();
   startLevelById(state.levelId, { silent: true });
 }
 
@@ -1222,7 +1325,7 @@ function syncLevelView(instant = false) {
   }
 }
 
-function updateHud() {
+function updateHud(suppressWarnings = false) {
   const run = state.run;
   if (!run) return;
   const level = run.level;
@@ -1230,7 +1333,11 @@ function updateHud() {
   const mins = Math.floor(state.runTime / 60);
   const secs = Math.floor(state.runTime % 60).toString().padStart(2, '0');
   $('hud-time').textContent = `Time ${mins}:${secs}`;
-  $('hud-score').textContent = `Score ${run.score}`;
+  // Live score: 300 per listener already heard (the clear bonus and
+  // spare-turn bonus land only on a win, so mid-play this is the
+  // running total — the M1 "mid-play score" item).
+  $('hud-score').textContent = `Score ${run.phase === 'won' ? run.score : 300 * run.satisfied.size}`;
+  $('hud-score').title = '300 per listener heard · 1000 for clearing · 50 per turn spare';
   $('hud-actions').textContent = `Rings ${run.turn} · par ${level.par}`;
   const left = level.budget - run.turn;
   $('hud-turns').textContent = `TURNS ${left}`;
@@ -1243,8 +1350,31 @@ function updateHud() {
     const due = l.deadline - run.turn;
     const span = document.createElement('span');
     span.className = 'listener-pip' + (done ? ' done' : due <= 1 ? ' late' : '');
+    span.dataset.listener = l.id;
+    span.title = done ? `${l.name} heard their ${l.note}` : `${l.name} waits for ${l.note}, by turn ${l.deadline}`;
     span.innerHTML = `<span class="note">${done ? '✓' : l.note}</span> ${l.name} <span class="due">${done ? 'heard' : 'by ' + l.deadline}</span>`;
     pips.appendChild(span);
+    // Deadline explanation, at the moment it matters: the first
+    // time a listener is one turn from their deadline, say so —
+    // once per listener per tune, never an oracle (it names the
+    // listener and their deadline, not the bell to ring). Suppressed
+    // on the update right after a ring, so the ring's own toast
+    // is readable first.
+    if (!suppressWarnings && !done && due === 1 && run.phase === 'playing' && !state.warnedDeadlines.has(l.id)) {
+      state.warnedDeadlines.add(l.id);
+      toast(`${l.name} must hear ${l.note} by turn ${l.deadline} — one turn left!`);
+      const lv = listenerViews.find((v) => v.listener.id === l.id);
+      if (lv) {
+        const s = screenOf(new THREE.Vector3(lv.group.position.x, 1.9, lv.group.position.z));
+        popAt(s.x - 30, s.y - 30, `by turn ${l.deadline}!`, 'bad');
+      }
+    }
+  }
+  // Tune end: one turn left in the budget (same suppression as
+  // the deadline warnings — the ring's toast reads first).
+  if (!suppressWarnings && run.phase === 'playing' && left === 1 && !state.warnedLastTurn) {
+    state.warnedLastTurn = true;
+    toast('One turn left — the tune ends after the next ring.');
   }
   // Wind vane readout.
   const wind = level.wind;
@@ -1269,8 +1399,39 @@ function buildBellButtons(level) {
     const key = keyFor(i);
     btn.innerHTML = `${bell.note}${key ? `<span class="key">${key}</span>` : ''}`;
     btn.addEventListener('click', () => doRing(bell.id, 'button'));
+    // Hover link: hovering a brass button lights up its bell in
+    // the tower (and vice versa) — the button and the bell are
+    // the same instrument.
+    btn.addEventListener('mouseenter', () => setHoverBell(bell.id));
+    btn.addEventListener('mouseleave', () => setHoverBell(null));
+    btn.addEventListener('focus', () => setHoverBell(bell.id));
+    btn.addEventListener('blur', () => setHoverBell(null));
     wrap.appendChild(btn);
   });
+}
+
+// One hover state for both directions: the button row and the 3D
+// tower share it, so either side lights the other.
+function setHoverBell(bellId) {
+  if (state.hoverBellId === bellId) return;
+  state.hoverBellId = bellId;
+  for (const btn of document.querySelectorAll('.bell-btn')) {
+    btn.classList.toggle('hover', btn.dataset.bell === bellId);
+  }
+}
+function onPointerMove(ev) {
+  if (!renderer || state.phase !== 'playing') return;
+  state.pointerX = ev.clientX;
+  state.pointerY = ev.clientY;
+  state.pointerDirty = true;
+}
+// Once per frame at most, raycast the last pointer position and
+// mirror the hovered bell onto its button.
+function updateHover() {
+  if (!state.pointerDirty || !renderer || !bellViews.length) return;
+  state.pointerDirty = false;
+  const view = pointerToBell({ clientX: state.pointerX, clientY: state.pointerY });
+  setHoverBell(view ? view.bell.id : null);
 }
 
 function buildLevelGrid() {
@@ -1451,6 +1612,7 @@ function animate(now) {
 
   updateDemo(now);
   updateAutopilot(now);
+  updateHover();
   updateWave(dt);
   updateWaveTrail(dt);
   updateParticles(dt);
@@ -1466,6 +1628,15 @@ function animate(now) {
     // Spent bells sit a little lower, their plaque dimmed.
     const targetY = view.spent ? -0.06 : 0;
     view.pivot.position.y += (1.52 + targetY - view.pivot.position.y) * Math.min(1, dt * 6);
+    // Hover link: the hovered bell's plaque grows and its facing
+    // arrow brightens, so the button and the bell read as one.
+    const hovered = state.hoverBellId === view.bell.id;
+    const targetScale = hovered ? 1.35 : 1;
+    const s = view.plaque.scale.x + (targetScale - view.plaque.scale.x) * Math.min(1, dt * 10);
+    view.plaque.scale.setScalar(s);
+    for (const part of view.arrow.children) {
+      part.material.color.setHex(hovered ? 0xffe9a8 : 0xe8c85a);
+    }
   }
   // Gust swirls spin; plaques always face the camera.
   for (const swirl of gustViews) swirl.rotation.y += dt * swirl.userData.spin;
@@ -1474,6 +1645,14 @@ function animate(now) {
   }
   for (const lv of listenerViews) {
     lv.bubble.lookAt(camera.position);
+    // Wrong-note shake: the listener shakes their head at the
+    // swallowed wave, then settles.
+    if (lv.shakeT > 0) {
+      lv.shakeT += dt;
+      const t = lv.shakeT;
+      lv.group.rotation.z = Math.sin(t * 28) * 0.09 * Math.exp(-t * 5);
+      if (t > 0.6) { lv.shakeT = 0; lv.group.rotation.z = 0; }
+    }
     // Satisfied listeners walk to the gathering spot by the tower.
     if (lv.gathered && lv.walkT > 0) {
       lv.walkT += dt;
@@ -1701,7 +1880,10 @@ function bindUi() {
     persistSave();
   });
   document.addEventListener('keydown', onKeyDown);
-  if (renderer) renderer.domElement.addEventListener('pointerdown', onPointerDown);
+  if (renderer) {
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+  }
 }
 
 function boot() {

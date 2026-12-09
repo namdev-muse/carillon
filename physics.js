@@ -1,4 +1,4 @@
-// Carillon v0.1.0 — pure simulation core (no DOM, no Three.js, no Canvas).
+// Carillon v0.3.0 — pure simulation core (no DOM, no Three.js, no Canvas).
 //
 // A 3D bell-ringing wave puzzle: an alpine belltower over a village
 // square at dusk. The ONE mechanic: ring the bell — one discrete tap
@@ -64,7 +64,7 @@
 // reading the square is the skill. The gate outranks the sketch
 // (Harborlight M1 lesson).
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const NOTES = ['C', 'D', 'E', 'F', 'G', 'A'];
 export const NOTE_NAMES = {

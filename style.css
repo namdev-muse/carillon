@@ -1,4 +1,4 @@
-/* Carillon v0.1.0 — the ringer's ledger.
+/* Carillon v0.3.0 — the ringer's ledger.
    Dusk blue, brass gold, stone grey, lantern amber, snow white.
    Nothing here could be pasted into another game unchanged: the
    panels are ledger paper, the buttons are brass bells, the title
@@ -108,6 +108,13 @@ body.reduce-flashing .hit-flash { display: none; }
 .listener-pip .note { color: var(--lantern-soft); font-weight: bold; }
 .listener-pip .due { color: #9fb0cc; font-size: 11px; }
 .listener-pip.done { border-color: var(--sage); background: rgba(123, 160, 91, 0.25); }
+/* A pip that just flipped to heard pops once. */
+.listener-pip.pulse { animation: pip-pop 700ms ease; }
+@keyframes pip-pop {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.25); box-shadow: 0 0 12px rgba(123, 160, 91, 0.8); }
+  100% { transform: scale(1); }
+}
 .listener-pip.done .note { color: #cfe8b8; }
 .listener-pip.late { border-color: var(--rose); }
 #hud-wind-vane { font-family: var(--serif); font-size: 16px; color: var(--lantern-soft); }
@@ -120,10 +127,18 @@ body.reduce-flashing .hit-flash { display: none; }
   box-shadow: 0 3px 0 #5c4714, 0 4px 10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
   cursor: pointer; transition: transform 90ms ease, box-shadow 90ms ease, filter 150ms ease;
 }
-.bell-btn:hover { transform: translateY(-2px) scale(1.05); filter: brightness(1.08); }
+.bell-btn:hover, .bell-btn.hover { transform: translateY(-2px) scale(1.05); filter: brightness(1.08); }
 .bell-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 #5c4714, 0 2px 6px rgba(0, 0, 0, 0.45); }
 .bell-btn:focus-visible { outline: 3px solid var(--lantern-soft); outline-offset: 2px; }
 .bell-btn.spent { filter: grayscale(0.7) brightness(0.55); box-shadow: 0 1px 0 #3a3a3a; cursor: default; }
+/* A denied ring shakes its head: the button wobbles once. */
+.bell-btn.denied { animation: denied-shake 300ms ease; }
+@keyframes denied-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+  75% { transform: translateX(-2px); }
+}
 .bell-btn .key { display: block; font-size: 9px; font-family: var(--sans); color: #4a3d16; font-weight: normal; }
 .chip, .icon-btn {
   font-family: var(--serif); font-size: 13px; letter-spacing: 0.05em;
@@ -137,9 +152,13 @@ body.reduce-flashing .hit-flash { display: none; }
   flex-basis: 100%; margin: 2px 0 0; font-family: var(--serif); font-style: italic;
   font-size: 15px; color: var(--lantern-soft); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
   min-height: 20px;
+  /* M3: the hint washed out over the white rooftops — give it a
+     dark ledger backing so it reads at every level. */
+  background: rgba(18, 26, 46, 0.72); padding: 4px 10px; border-radius: 6px;
+  align-self: flex-start; max-width: fit-content;
 }
 .hud-cursor { flex-basis: 100%; margin: 0; font-size: 12px; color: #9fb0cc; min-height: 16px; }
-.hud-flow { flex-basis: 100%; margin: 0; font-size: 12px; color: rgba(207, 214, 228, 0.75); }
+.hud-flow { flex-basis: 100%; margin: 0; font-size: 12px; color: rgba(207, 214, 228, 0.75); background: rgba(18, 26, 46, 0.6); padding: 3px 10px; border-radius: 6px; align-self: flex-start; max-width: fit-content; }
 
 /* toast + pops */
 .hud-toast {
