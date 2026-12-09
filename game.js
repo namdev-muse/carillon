@@ -1,4 +1,4 @@
-// Carillon v0.3.0 — a 3D bell-ringing wave puzzle (Three.js).
+// Carillon v0.4.0 — a 3D bell-ringing wave puzzle (Three.js).
 //
 // An alpine village square at dusk. The tower holds bells on a
 // grid; each turn the player taps ONE bell to ring it. The ring
@@ -19,7 +19,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   VERSION, LEVELS, levelById, startRun, act, solve, solveFromRun, rankFor,
-  listenersDone,
+  listenersDone, listenerNotes, wantedText, countGusts,
 } from './physics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -171,6 +171,10 @@ const SFX = {
   },
   lose() { bellTone('C', 0.4); bellTone('C', 0.3, 0.5); tone(98, 0.9, 'sine', 0.18, 65, 0.1); },
   gust() { tone(520, 0.3, 'sine', 0.07, 780); },
+  // Echo: the stone answers back — a low repeat a beat later.
+  echo() { tone(196, 0.5, 'sine', 0.12, 130); tone(196, 0.4, 'sine', 0.07, 130, 0.18); },
+  // Chord progress: the heard note plus a warm fifth — one more to go.
+  chord(note) { bellTone(note, 0.3); tone(660, 0.2, 'sine', 0.08, null, 0.09); },
 };
 
 // Generative music: a slow dusk pad plus a pentatonic arpeggio.
@@ -310,6 +314,42 @@ function floorTexture(seed) {
       g.fillRect(Math.random() * s, Math.random() * s, 6 + Math.random() * 14, 2);
     }
   });
+}
+
+// A chord bubble: two small brass discs side by side, one per
+// note the listener waits for. A note already heard is lit gold;
+// a note still missing stays dark. The bubble is the chord's
+// progress bar — the player reads it at a glance, never as a hint
+// about which bell to ring.
+function chordTexture(notes, heard) {
+  const w = 256;
+  const h = 128;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  const r = 52;
+  notes.forEach((note, i) => {
+    const cx = w * (0.5 + (i - (notes.length - 1) / 2) * 0.48);
+    const cy = h / 2;
+    const isHeard = heard && heard.has(note);
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fillStyle = isHeard ? '#7ba05b' : '#efe6cf';
+    g.fill();
+    g.lineWidth = 7;
+    g.strokeStyle = isHeard ? '#4a6a3a' : '#8a6d1f';
+    g.stroke();
+    g.fillStyle = isHeard ? '#f4f1e8' : '#2a2416';
+    g.font = `bold ${r}px Georgia, serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(note, cx, cy + 2);
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
+  return t;
 }
 
 // A note plaque: a brass disc with the note letter, for bells and
@@ -857,9 +897,14 @@ function buildLevelView(level) {
     hat.position.y = 1.38;
     group.add(hat);
     // Note bubble: the note they wait for, and the deadline turn.
-    const bubbleTex = noteTexture(listener.note, { size: 128, bg: '#efe6cf', ring: '#8a6d1f' });
+    // A chord listener shows both notes side by side — the bubble
+    // is the chord's progress bar (heard notes light up).
+    const isChord = !!listener.chord;
+    const bubbleTex = isChord
+      ? chordTexture(listenerNotes(listener), new Set())
+      : noteTexture(listener.note, { size: 128, bg: '#efe6cf', ring: '#8a6d1f' });
     const bubble = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.66, 0.66),
+      new THREE.PlaneGeometry(isChord ? 1.0 : 0.66, isChord ? 0.5 : 0.66),
       new THREE.MeshBasicMaterial({ map: bubbleTex, transparent: true, side: THREE.DoubleSide }),
     );
     bubble.position.y = 1.95;
@@ -874,7 +919,7 @@ function buildLevelView(level) {
     group.add(ring);
     group.position.set(w.x, 0, w.z);
     boardGroup.add(group);
-    listenerViews.push({ listener, group, body, bubble, bubbleTex, ring, gathered: false, walkT: 0, shakeT: 0, home: new THREE.Vector3(w.x, 0, w.z) });
+    listenerViews.push({ listener, group, body, bubble, bubbleTex, ring, gathered: false, walkT: 0, shakeT: 0, chordKey: '', home: new THREE.Vector3(w.x, 0, w.z) });
   });
 
   // Wind vane points at the level wind (or rests north when calm).
@@ -1038,6 +1083,20 @@ function toast(text, ms = 2600) {
   toast._t = setTimeout(() => el.classList.add('hidden'), ms);
   $('sr-status').textContent = text;
 }
+// Hide the toast at once (a fresh tune must not inherit the last
+// tune's words — the M3 live-playtest stale-toast finding).
+function hideToast() {
+  clearTimeout(toast._t);
+  $('hud-toast').classList.add('hidden');
+}
+// Deactivate every pooled particle (a win burst must not float
+// into the next tune or the menu backdrop — M3 finding).
+function clearParticles() {
+  for (const p of particlePool) {
+    p.active = false;
+    p.mesh.visible = false;
+  }
+}
 function popAt(screenX, screenY, text, kind = '') {
   const pops = $('pops');
   const el = document.createElement('div');
@@ -1055,7 +1114,7 @@ function screenOf(world) {
   return { x: (v.x * 0.5 + 0.5) * window.innerWidth, y: (-v.y * 0.5 + 0.5) * window.innerHeight };
 }
 function feelInfo() {
-  return { trauma: state.trauma, hitStop: performance.now() < state.hitStopUntil, wave: !!state.wave, hover: state.hoverBellId };
+  return { trauma: state.trauma, hitStop: performance.now() < state.hitStopUntil, wave: !!state.wave, hover: state.hoverBellId, particles: particlePool.filter((p) => p.active).length };
 }
 
 // ------------------------------------------------------------------ game flow
@@ -1111,6 +1170,11 @@ function startLevelById(id, opts = {}) {
   state.warnedDeadlines = new Set();
   state.warnedLastTurn = false;
   clearWaveFx();
+  // A fresh tune starts clean: no stale toast, no leftover pops,
+  // no win particles drifting in from the last tune (M3 findings).
+  hideToast();
+  $('pops').innerHTML = '';
+  clearParticles();
   buildLevelView(level);
   buildBellButtons(level);
   syncLevelView(true);
@@ -1163,8 +1227,14 @@ function doRing(bellId, via) {
   SFX.ring(bell.note);
   addTrauma(0.16);
   if (ev && ev.path && ev.path.length) {
-    startWaveAnimation(ev.path, bell.note);
-    const first = ev.path[0];
+    // An echo wave's path starts at the wall it bounced off —
+    // prepend the bell's cell so the animation shows the whole
+    // journey (bell, stone, and back) instead of starting at the wall.
+    const animPath = (ev.bounces && ev.bounces.length)
+      ? [{ x: bell.x, y: bell.y }, ...ev.path]
+      : ev.path;
+    startWaveAnimation(animPath, bell.note);
+    const first = animPath[0];
     const wp = cellToWorld(first.x, first.y);
     spawnBurst(wp.x, 0.4, wp.z, 6, 0xf5b942, 1.2, 0.08);
   }
@@ -1179,10 +1249,25 @@ function doRing(bellId, via) {
     const bs = screenOf(new THREE.Vector3(bp.x, 0.8, bp.z));
     popAt(bs.x - 40, bs.y - 30, 'Wind bends the wave', '');
   }
+  // Echo: the wave hit stone head-on and came back. Mark the
+  // wall it bounced off, so the return leg reads as an echo —
+  // not as a second wave from nowhere.
+  if (ev && ev.bounces && ev.bounces.length) {
+    SFX.echo();
+    addTrauma(0.12);
+    for (const b of ev.bounces) {
+      const bp = cellToWorld(b.x, b.y);
+      spawnBurst(bp.x, 0.9, bp.z, 10, 0x9fb0cc, 1.5, 0.09);
+      const bs = screenOf(new THREE.Vector3(bp.x, 1.0, bp.z));
+      popAt(bs.x - 44, bs.y - 30, 'Echo off the stone!', '');
+    }
+  }
   // Wrong note: the wave reached a listener who wanted another
   // note and was swallowed. Name them, show it, sound it — a
-  // wasted ring must never look like nothing happened.
-  if (ev && ev.reached && ev.reached.length && (!ev.satisfied || !ev.satisfied.length)) {
+  // wasted ring must never look like nothing happened. (A chord
+  // note that lands is NOT a wrong note — it is progress, and
+  // the chord block below handles it.)
+  if (ev && ev.reached && ev.reached.length && (!ev.satisfied || !ev.satisfied.length) && !ev.chordPartial) {
     const absorbed = state.run.level.listeners.find((l) => l.id === ev.reached[0]);
     const lv = absorbed && listenerViews.find((v) => v.listener.id === absorbed.id);
     if (lv) {
@@ -1193,10 +1278,27 @@ function doRing(bellId, via) {
       popAt(s.x - 30, s.y - 40, 'Wrong note!', 'bad');
     }
     if (absorbed) {
-      toast(`${absorbed.name} wanted ${absorbed.note} — the ${bell.note} wave was swallowed.`);
+      toast(`${absorbed.name} wanted ${wantedText(absorbed)} — the ${bell.note} wave was swallowed.`);
     }
     SFX.wrong();
     addTrauma(0.18);
+  }
+  // Chord progress: one note of the chord landed, but the chord
+  // is not complete. Name what is still missing — the bubble
+  // shows it too. This is progress, not a wrong note.
+  if (ev && ev.chordPartial) {
+    const cp = ev.chordPartial;
+    const listener = state.run.level.listeners.find((l) => l.id === cp.listener);
+    const missing = cp.chord.filter((n) => !cp.heard.includes(n));
+    if (listener && missing.length) {
+      SFX.chord(bell.note);
+      addTrauma(0.12);
+      const lv = listenerViews.find((v) => v.listener.id === cp.listener);
+      if (lv) {
+        const s = screenOf(new THREE.Vector3(lv.group.position.x, 1.9, lv.group.position.z));
+        popAt(s.x - 44, s.y - 40, `${bell.note} heard — ${missing.join(' + ')} to go`, 'good');
+      }
+    }
   }
   // The wave faded past the square unheard.
   if (ev && (!ev.reached || !ev.reached.length) && (!ev.satisfied || !ev.satisfied.length)) {
@@ -1278,6 +1380,7 @@ function checkRunEnd() {
       (run.level.id < LEVELS.length ? ` Tower ${run.level.id + 1} is unlocked.` : ' That was the last tower.');
     $('complete-rank').textContent = `Rank ${rank}${isBest ? ' — a new best!' : ` · best ${best.score} (Rank ${best.rank})`}`;
     $('btn-next').textContent = run.level.id < LEVELS.length ? 'Next Tower' : 'Main Menu';
+    hideToast();
     showScreen('complete');
   } else {
     state.phase = 'gameover';
@@ -1287,6 +1390,7 @@ function checkRunEnd() {
       ? `A listener's deadline passed unheard — the tune moved on without them.`
       : `The turn budget ran out with listeners still waiting.`;
     $('gameover-detail').textContent = `${reason} ${listenersDone(run)} of ${run.level.listeners.length} listeners heard their note. Restart is instant.`;
+    hideToast();
     showScreen('gameover');
   }
   updateHud();
@@ -1313,8 +1417,25 @@ function syncLevelView(instant = false) {
       lv.gathered = true;
       lv.walkT = 0.0001;
       // The bubble becomes a golden check: the note is heard.
+      // A chord bubble is wide (two notes); swap it back to the
+      // square check so the mark stays round.
+      if (lv.listener.chord) {
+        lv.bubble.geometry.dispose();
+        lv.bubble.geometry = new THREE.PlaneGeometry(0.66, 0.66);
+      }
       lv.bubble.material.map = noteTexture('✓', { size: 128, bg: '#7ba05b', ring: '#4a6a3a', fg: '#f4f1e8' });
       lv.bubble.material.needsUpdate = true;
+    }
+    // A chord listener's bubble is its progress bar: redraw it
+    // when a new chord note lands (heard notes light up).
+    if (!done && lv.listener.chord) {
+      const heard = run.heard[lv.listener.id] || new Set();
+      const key = [...heard].sort().join('');
+      if (key !== lv.chordKey) {
+        lv.chordKey = key;
+        lv.bubble.material.map = chordTexture(listenerNotes(lv.listener), heard);
+        lv.bubble.material.needsUpdate = true;
+      }
     }
     const due = lv.listener.deadline - run.turn;
     lv.ring.material.color.setHex(done ? 0x7ba05b : due <= 1 ? 0xc96a5e : 0xe8c85a);
@@ -1342,17 +1463,21 @@ function updateHud(suppressWarnings = false) {
   const left = level.budget - run.turn;
   $('hud-turns').textContent = `TURNS ${left}`;
   $('hud-turns-fill').style.width = `${Math.max(0, (left / level.budget) * 100)}%`;
-  // Listener board: note + deadline per villager.
+  // Listener board: note + deadline per villager. A chord
+  // listener shows both notes; a half-heard chord reads as
+  // partial (the pip's title names the notes already heard).
   const pips = $('hud-listeners-pips');
   pips.innerHTML = '';
   for (const l of level.listeners) {
     const done = run.satisfied.has(l.id);
     const due = l.deadline - run.turn;
+    const heard = run.heard[l.id] ? [...run.heard[l.id]] : [];
+    const partial = !!l.chord && !done && heard.length > 0;
     const span = document.createElement('span');
-    span.className = 'listener-pip' + (done ? ' done' : due <= 1 ? ' late' : '');
+    span.className = 'listener-pip' + (done ? ' done' : due <= 1 ? ' late' : '') + (partial ? ' partial' : '');
     span.dataset.listener = l.id;
-    span.title = done ? `${l.name} heard their ${l.note}` : `${l.name} waits for ${l.note}, by turn ${l.deadline}`;
-    span.innerHTML = `<span class="note">${done ? '✓' : l.note}</span> ${l.name} <span class="due">${done ? 'heard' : 'by ' + l.deadline}</span>`;
+    span.title = done ? `${l.name} heard their ${wantedText(l)}` : `${l.name} waits for ${wantedText(l)}${partial ? ` (heard ${heard.join(', ')})` : ''}, by turn ${l.deadline}`;
+    span.innerHTML = `<span class="note">${done ? '✓' : wantedText(l)}</span> ${l.name} <span class="due">${done ? 'heard' : 'by ' + l.deadline}</span>`;
     pips.appendChild(span);
     // Deadline explanation, at the moment it matters: the first
     // time a listener is one turn from their deadline, say so —
@@ -1362,7 +1487,7 @@ function updateHud(suppressWarnings = false) {
     // is readable first.
     if (!suppressWarnings && !done && due === 1 && run.phase === 'playing' && !state.warnedDeadlines.has(l.id)) {
       state.warnedDeadlines.add(l.id);
-      toast(`${l.name} must hear ${l.note} by turn ${l.deadline} — one turn left!`);
+      toast(`${l.name} must hear ${wantedText(l)} by turn ${l.deadline} — one turn left!`);
       const lv = listenerViews.find((v) => v.listener.id === l.id);
       if (lv) {
         const s = screenOf(new THREE.Vector3(lv.group.position.x, 1.9, lv.group.position.z));
@@ -1376,11 +1501,20 @@ function updateHud(suppressWarnings = false) {
     state.warnedLastTurn = true;
     toast('One turn left — the tune ends after the next ring.');
   }
-  // Wind vane readout.
+  // Wind vane readout + wind gauge: the direction, how many
+  // gust cells the square holds, and how many have bent a wave
+  // this tune (state, not an oracle — the gusts keep working).
   const wind = level.wind;
+  const gustTotal = countGusts(level);
+  const gustBent = run.gustsBent ? run.gustsBent.size : 0;
   $('hud-wind-vane').textContent = wind
-    ? { N: '↑ N', E: '→ E', S: '↓ S', W: '← W' }[wind] + ' · gust'
+    ? { N: '↑ N', E: '→ E', S: '↓ S', W: '← W' }[wind] + (gustTotal ? ` · gusts ${gustBent}/${gustTotal}` : ' · gust')
     : 'calm';
+  $('hud-wind-vane').title = wind
+    ? `Wind ${wind} — ${gustBent} of ${gustTotal} gust cell${gustTotal === 1 ? '' : 's'} has bent a wave this tune`
+    : 'No wind on this tower';
+  const gaugeFill = $('hud-wind-gauge-fill');
+  if (gaugeFill) gaugeFill.style.width = gustTotal ? `${(gustBent / gustTotal) * 100}%` : '0%';
   // Best line on the menu.
   const best = save.best[level.id];
   $('menu-best').textContent = best ? `Tower ${level.id} best: ${best.score} (Rank ${best.rank})` : '';
@@ -1540,6 +1674,8 @@ function toMenu() {
   state.run = null;
   state.demo = false;
   stopMusic();
+  hideToast();
+  clearParticles();
   buildLevelGrid();
   updateHud();
   showScreen('menu');
@@ -1718,10 +1854,12 @@ window.__carillon = {
         turn: run.turn, phase: run.phase, failReason: run.failReason,
         score: run.score, scoreParts: { ...run.scoreParts },
         bells: run.level.bells.map((b) => ({ id: b.id, note: b.note, x: b.x, y: b.y, facing: b.facing, spent: run.spent.has(b.id) })),
-        listeners: run.level.listeners.map((l) => ({ id: l.id, name: l.name, note: l.note, x: l.x, y: l.y, deadline: l.deadline, done: run.satisfied.has(l.id) })),
+        listeners: run.level.listeners.map((l) => ({ id: l.id, name: l.name, note: l.note, x: l.x, y: l.y, deadline: l.deadline, done: run.satisfied.has(l.id), chord: l.chord || null, heard: [...(run.heard[l.id] || [])] })),
         deniedReason: run.deniedReason,
         lastEvent: run.lastEvent,
         wind: run.level.wind,
+        echo: run.level.echo,
+        gusts: { total: countGusts(run.level), bent: run.gustsBent ? run.gustsBent.size : 0 },
       } : null,
     };
     if (run) {
@@ -1835,10 +1973,10 @@ function bindUi() {
   $('btn-mute-pause').addEventListener('click', toggleMute);
   $('btn-pause').addEventListener('click', pauseGame);
   $('chip-wind').addEventListener('click', () => {
-    toast('Wind & Echoes — locked. Gusts bend waves today; stone echoes arrive in a later tower.');
+    toast('Wind & Echoes — a wave that crosses a gust cell turns to follow the wind; a wave that hits stone head-on echoes back across the square. Read the vane before you ring.');
   });
   $('chip-harmony').addEventListener('click', () => {
-    toast('Harmony — locked. One day the choir will ask for two notes at once.');
+    toast('Harmony — some listeners wait for two notes at once. Each wave that reaches them adds its note; the chord is complete only when both have been heard.');
   });
   $('volume-range').addEventListener('input', (e) => {
     settings.volume = Number(e.target.value);

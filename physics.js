@@ -1,4 +1,4 @@
-// Carillon v0.3.0 — pure simulation core (no DOM, no Three.js, no Canvas).
+// Carillon v0.4.0 — pure simulation core (no DOM, no Three.js, no Canvas).
 //
 // A 3D bell-ringing wave puzzle: an alpine belltower over a village
 // square at dusk. The ONE mechanic: ring the bell — one discrete tap
@@ -24,13 +24,21 @@
 //     (a cross-wind wave bends to follow the wind; a wave already
 //     travelling with or against the wind runs straight on).
 //   - WALLS ('#') block waves.
-//   - ECHO (M4 — defined + unit-tested here, NOT used by M1 levels):
-//     a wave hitting a wall head-on reverses direction and travels
-//     back across the square. Levels opt in with echo: true.
-//   - HARMONY (M4 — defined + unit-tested here, NOT used by M1
-//     levels): a chord listener (chord: ['C','E']) needs both notes
-//     to have reached it; each wave that reaches it adds its note.
-//     M1 listeners are all single-note (chord: null).
+//   - ECHO (M4 — live in Towers 8 and 10): a wave hitting a
+//     wall head-on reverses direction and travels back across
+//     the square. Levels opt in with echo: true. An echo-only
+//     listener stands BEHIND the bell — on the far side from the
+//     wall — so no direct wave can ever reach them: the direct
+//     wave passes over every cell the return leg covers, except
+//     the cells behind the bell itself. traceWave reports the
+//     wall cells it bounced off in `bounces`.
+//   - HARMONY (M4 — live in Towers 11 and 12): a chord listener
+//     (chord: ['C','E']) needs both notes to have reached it;
+//     each wave that reaches it adds its note, and the listener
+//     stays standing (blocking the lane behind) until the chord
+//     is complete. A chord costs two rings for one listener, so
+//     a chord tower's par is listeners + 1 per chord listener.
+//     M1–M3 listeners are all single-note (chord: null).
 //
 // Turn rules:
 //   - One action per turn: ring one bell, or wait. Each bell is
@@ -38,8 +46,10 @@
 //     (the clapper needs resetting).
 //   - Named denials cost no turn: ringing a spent bell ('spent'),
 //     ringing a bell whose wave has no path at all — its very first
-//     step is a wall or the edge ('blocked'), an unknown bell or
-//     action ('none'), acting after the run ends ('none').
+//     step is the edge of the square, or a wall when the level has
+//     no echo (with echo a wall first-step bounces back, so the
+//     ring has a path) — an unknown bell or action ('none'), acting
+//     after the run ends ('none').
 //   - Turn resolution, in order: WIN (all listeners satisfied)
 //     beats LATE (a deadline passed unsatisfied) beats BUDGET
 //     (turns exhausted). A listener must be satisfied by an action
@@ -64,7 +74,7 @@
 // reading the square is the skill. The gate outranks the sketch
 // (Harborlight M1 lesson).
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 export const NOTES = ['C', 'D', 'E', 'F', 'G', 'A'];
 export const NOTE_NAMES = {
@@ -95,7 +105,9 @@ export function oppositeDir(dir) {
 // ------------------------------------------------------------------ levels
 // rows: ASCII square — '.' open, '#' stone wall, '~' gust cell.
 // wind: null (calm) or a direction ('N'/'E'/'S'/'W').
-// echo: false on M1 levels (M4 unlocks the echo rule).
+// echo: true on M4 echo towers (8, 10); false elsewhere.
+//   Chord listeners (M4, Towers 11 + 12) carry chord: [note, note]
+//   and note = the first chord note (the lane note).
 // bells: [{ id, note, x, y, facing }] — one bell per cell, each
 //   ringable at most once per tune.
 // listeners: [{ id, name, note, x, y, deadline, chord }] — chord
@@ -479,7 +491,7 @@ export const LEVELS = [
   {
     id: 8,
     name: 'The Garden Wall',
-    hint: 'Stone walls in the garden hum with the tune \u2014 the lanes run straight, but the walls decide what the decoys can reach.',
+    hint: 'The garden wall throws the sound back \u2014 Stefan waits behind the bell, where only the echo off the stone can reach him.',
     rows: [
       '.......',
       '.......',
@@ -490,16 +502,23 @@ export const LEVELS = [
       '..#....',
     ],
     wind: null,
-    echo: false,
-    // M2: three E-lanes (rows 1–3) + a lane of two (row 5). The
-    // walls at (3,4) and (2,6) are echo seeds for M4: they stop
-    // decoy waves mid-row and shape the garden.
+    echo: true,
+    // M4: the wall at (3,4) is the echo. Stefan (E) stands at
+    // (0,4), BEHIND the E bell at (1,4) — no direct wave can ever
+    // reach him: the bell at (1,4) faces east, away from him, and
+    // no other E bell has a line to (0,4). Ring (1,4): its wave
+    // runs east to the wall, reverses, and comes back over
+    // (2,4) and (1,4) to Stefan. The wall at (2,6) is a second
+    // echo surface for the row-6 decoys. The old Stefan (A) at
+    // (5,5) is gone — his A bell at (1,5) is now a decoy — and
+    // the C bell that stood on Stefan's cell moved to (2,0).
+    // Three E-lanes (rows 1–3) + a lane of two (row 5).
     bells: [
       { id: 'b0_0', note: 'G', x: 0, y: 0, facing: 'E' },
       { id: 'b1_0', note: 'A', x: 1, y: 0, facing: 'E' },
       { id: 'b3_0', note: 'D', x: 3, y: 0, facing: 'E' },
       { id: 'b5_0', note: 'F', x: 5, y: 0, facing: 'E' },
-      { id: 'b0_4', note: 'C', x: 0, y: 4, facing: 'E' },
+      { id: 'b2_0', note: 'C', x: 2, y: 0, facing: 'E' },
       { id: 'b1_4', note: 'E', x: 1, y: 4, facing: 'E' },
       { id: 'b4_4', note: 'G', x: 4, y: 4, facing: 'E' },
       { id: 'b6_4', note: 'A', x: 6, y: 4, facing: 'W' },
@@ -534,7 +553,7 @@ export const LEVELS = [
       { id: 'g', name: 'Hilda', note: 'F', x: 4, y: 5, deadline: 7, chord: null },
       { id: 'h', name: 'Anya', note: 'G', x: 6, y: 1, deadline: 8, chord: null },
       { id: 'i', name: 'Bram', note: 'A', x: 6, y: 2, deadline: 9, chord: null },
-      { id: 'j', name: 'Stefan', note: 'A', x: 5, y: 5, deadline: 10, chord: null },
+      { id: 'j', name: 'Stefan', note: 'E', x: 0, y: 4, deadline: 10, chord: null },
       { id: 'k', name: 'Greta', note: 'C', x: 6, y: 3, deadline: 11, chord: null },
     ],
     budget: 14, par: 11,
@@ -607,21 +626,28 @@ export const LEVELS = [
   {
     id: 10,
     name: 'The Walled Song',
-    hint: 'A wall guards Ingrid\u2019s corner \u2014 only the south wind can carry her note over the stone.',
+    hint: 'The stone throws the sound back \u2014 Clara waits behind the bell, and the echo only sings once Ingrid has heard.',
     rows: [
       '...~...',
       '.......',
-      '..#....',
+      '.....#.',
       '.......',
       '.......',
       '.......',
       '.......',
     ],
     wind: 'S',
-    echo: false,
-    // M2: wind + wall together. Ingrid (3,2) is a wind single: the
-    // wall at (2,2) blocks her straight bells, so only the gust at
-    // (3,0) reaches her. Rows 1, 3, 4, 5 are plain E-lanes.
+    echo: true,
+    // M4: the wall moved from (2,2) to (5,2) and is now the echo.
+    // Clara (G) stands at (1,2), BEHIND the G bell at (4,2) — no
+    // direct wave can reach her: the bell faces east, away from
+    // her, and no other G bell has a line to (1,2). Ring (4,2):
+    // its wave runs east to the wall, reverses, and comes back
+    // over (4,2) and (3,2) to Clara — but only once Ingrid at
+    // (3,2) has heard her wind note, since an unheard Ingrid
+    // swallows the returning wave. Ingrid is still wind-only:
+    // the gust at (3,0) is her only route. The C bell that stood
+    // at (5,2) moved to (3,5). Rows 1, 3, 4, 5 are plain E-lanes.
     bells: [
       { id: 'b1_0', note: 'C', x: 1, y: 0, facing: 'E' },
       { id: 'b2_0', note: 'D', x: 2, y: 0, facing: 'E' },
@@ -637,8 +663,8 @@ export const LEVELS = [
       { id: 'b5_6', note: 'F', x: 5, y: 6, facing: 'W' },
       { id: 'b3_6', note: 'C', x: 3, y: 6, facing: 'W' },
       { id: 'b1_6', note: 'D', x: 1, y: 6, facing: 'W' },
-      { id: 'b5_2', note: 'C', x: 5, y: 2, facing: 'W' },
       { id: 'b2_5', note: 'A', x: 2, y: 5, facing: 'E' },
+      { id: 'b3_5', note: 'C', x: 3, y: 5, facing: 'E' },
       { id: 'b2_4', note: 'G', x: 2, y: 4, facing: 'E' },
       { id: 'b2_3', note: 'A', x: 2, y: 3, facing: 'E' },
       { id: 'b2_1', note: 'E', x: 2, y: 1, facing: 'E' },
@@ -665,14 +691,14 @@ export const LEVELS = [
       { id: 'j', name: 'Anya', note: 'E', x: 6, y: 1, deadline: 10, chord: null },
       { id: 'k', name: 'Bram', note: 'A', x: 6, y: 3, deadline: 11, chord: null },
       { id: 'l', name: 'Greta', note: 'G', x: 6, y: 4, deadline: 12, chord: null },
-      { id: 'm', name: 'Clara', note: 'A', x: 6, y: 5, deadline: 13, chord: null },
+      { id: 'm', name: 'Clara', note: 'G', x: 1, y: 2, deadline: 13, chord: null },
     ],
     budget: 16, par: 13,
   },
   {
     id: 11,
     name: 'The Long Evening',
-    hint: 'Four lanes, one long tune \u2014 keep the order in your head and the evening is yours.',
+    hint: 'Four lanes, one long tune \u2014 and the choir in the last lane asks for two notes at once. Keep the order in your head and the evening is yours.',
     rows: [
       '.......',
       '.......',
@@ -684,14 +710,18 @@ export const LEVELS = [
     ],
     wind: null,
     echo: false,
-    // M2: the calm marathon — four E-lanes (rows 0–3) + a lane of
+    // M4: the calm marathon — four E-lanes (rows 0–3) + a lane of
     // two (row 5). No wind, no walls: pure ordering under fourteen
-    // staggered deadlines.
+    // staggered deadlines. Clara (6,3) is the first chord listener:
+    // she waits for D and E — the D bell at (2,3) reaches her down
+    // the lane once Hilda and Stefan have joined the square, and
+    // the E bell at (6,4) faces north straight down column 6 to
+    // her. The old G bell at (6,4) faced west into an empty lane.
     bells: [
       { id: 'b0_4', note: 'A', x: 0, y: 4, facing: 'E' },
       { id: 'b2_4', note: 'D', x: 2, y: 4, facing: 'E' },
       { id: 'b4_4', note: 'F', x: 4, y: 4, facing: 'E' },
-      { id: 'b6_4', note: 'G', x: 6, y: 4, facing: 'W' },
+      { id: 'b6_4', note: 'E', x: 6, y: 4, facing: 'N' },
       { id: 'b0_6', note: 'C', x: 0, y: 6, facing: 'E' },
       { id: 'b2_6', note: 'E', x: 2, y: 6, facing: 'E' },
       { id: 'b4_6', note: 'A', x: 4, y: 6, facing: 'E' },
@@ -731,14 +761,14 @@ export const LEVELS = [
       { id: 'k', name: 'Anya', note: 'G', x: 6, y: 0, deadline: 11, chord: null },
       { id: 'l', name: 'Bram', note: 'A', x: 6, y: 1, deadline: 12, chord: null },
       { id: 'm', name: 'Greta', note: 'C', x: 6, y: 2, deadline: 13, chord: null },
-      { id: 'n', name: 'Clara', note: 'D', x: 6, y: 3, deadline: 14, chord: null },
+      { id: 'n', name: 'Clara', note: 'D', x: 6, y: 3, deadline: 14, chord: ['D', 'E'] },
     ],
-    budget: 17, par: 14,
+    budget: 18, par: 15,
   },
   {
     id: 12,
     name: 'The Full Carillon',
-    hint: 'Every voice in the square at once \u2014 the wind, the wall, the high bell that only sings when the square is already listening.',
+    hint: 'Every voice in the square at once \u2014 the wind, the wall, the high bell that only sings when the square is already listening, and Anya asking for two notes.',
     rows: [
       '...~...',
       '.......',
@@ -750,16 +780,21 @@ export const LEVELS = [
     ],
     wind: 'S',
     echo: false,
-    // M2: the set finale. A wind-lane (row 1, Rosa via the gust),
+    // M4: the set finale. A wind-lane (row 1, Rosa via the gust),
     // two E-lanes (rows 2–3), a walled single (row 4: Hilda is
     // reached ONLY by the roof bell at (4,0) facing S, whose wave
     // must pass Marta, Petra and Lena once they have joined the
     // square), and a four-voice lane (row 5, the last voice from
-    // the south bell at (6,4)). Fifteen listeners, one tune.
+    // the south bell at (6,4)). Anya (6,1) is a chord listener:
+    // she waits for F and A — the F bell at (2,1) reaches her
+    // down the lane once Rosa, Marta and Tomas have joined the
+    // square, and the A bell at (6,0) now faces south straight
+    // down column 6 to her (it used to face west into an empty
+    // lane). Fifteen listeners, one tune.
     bells: [
       { id: 'b1_0', note: 'D', x: 1, y: 0, facing: 'E' },
       { id: 'b2_0', note: 'E', x: 2, y: 0, facing: 'E' },
-      { id: 'b6_0', note: 'A', x: 6, y: 0, facing: 'W' },
+      { id: 'b6_0', note: 'A', x: 6, y: 0, facing: 'S' },
       { id: 'b0_4', note: 'C', x: 0, y: 4, facing: 'E' },
       { id: 'b3_6', note: 'D', x: 3, y: 6, facing: 'E' },
       { id: 'b5_4', note: 'G', x: 5, y: 4, facing: 'E' },
@@ -796,7 +831,7 @@ export const LEVELS = [
       { id: 'f', name: 'Josef', note: 'A', x: 5, y: 2, deadline: 6, chord: null },
       { id: 'g', name: 'Oskar', note: 'E', x: 5, y: 3, deadline: 7, chord: null },
       { id: 'h', name: 'Clara', note: 'G', x: 3, y: 5, deadline: 8, chord: null },
-      { id: 'i', name: 'Anya', note: 'F', x: 6, y: 1, deadline: 9, chord: null },
+      { id: 'i', name: 'Anya', note: 'F', x: 6, y: 1, deadline: 9, chord: ['F', 'A'] },
       { id: 'j', name: 'Bram', note: 'C', x: 6, y: 2, deadline: 10, chord: null },
       { id: 'k', name: 'Greta', note: 'G', x: 6, y: 3, deadline: 11, chord: null },
       { id: 'l', name: 'Hugo', note: 'D', x: 4, y: 5, deadline: 12, chord: null },
@@ -804,7 +839,7 @@ export const LEVELS = [
       { id: 'n', name: 'Otto', note: 'F', x: 6, y: 5, deadline: 14, chord: null },
       { id: 'o', name: 'Hilda', note: 'A', x: 4, y: 4, deadline: 15, chord: null },
     ],
-    budget: 18, par: 15,
+    budget: 19, par: 16,
   },
 ];
 
@@ -843,7 +878,8 @@ export function isWall(grid, x, y) {
 
 // ------------------------------------------------------------------ waves
 // traceWave walks one ring from a bell across the grid and returns
-// the path plus which listeners the wave reached (in order).
+// the path plus which listeners the wave reached (in order), plus
+// the wall cells it bounced off (echo) in `bounces`.
 //
 //   grid: parsed grid; bell: { x, y, facing, note }.
 //   listeners: the level's listener defs; satisfied: a Set of
@@ -863,6 +899,7 @@ export function traceWave(grid, bell, listeners, satisfied, opts = {}) {
   const echo = !!opts.echo;
   const path = [];
   const reached = [];
+  const bounces = [];
   const seen = new Set();
   let x = bell.x;
   let y = bell.y;
@@ -884,10 +921,14 @@ export function traceWave(grid, bell, listeners, satisfied, opts = {}) {
     if (cell.kind === '#') {
       if (echo) {
         // Head-on: the stone throws the sound back across the
-        // square. Step back out of the wall cell and reverse.
-        path.pop();
+        // square. The wall cell stays in the path, and so does the
+        // cell the wave re-enters on its way back, so the path
+        // reads as the whole journey (out to the stone and back)
+        // for the animation — not just the return leg.
+        bounces.push({ x, y });
         x -= d.dx;
         y -= d.dy;
+        path.push({ x, y });
         dir = oppositeDir(dir);
         continue;
       }
@@ -905,15 +946,37 @@ export function traceWave(grid, bell, listeners, satisfied, opts = {}) {
       dir = bendDirection(dir, wind);
     }
   }
-  return { path, reached };
+  return { path, reached, bounces };
 }
 
-// The wave's first step, for the 'blocked' denial: null when the
-// ring has no path at all (wall or edge immediately ahead).
-export function firstStepBlocked(grid, bell) {
+// The notes a listener waits for: the chord, or the single note.
+export function listenerNotes(listener) {
+  return listener.chord ? listener.chord.slice() : [listener.note];
+}
+
+// How a listener's request reads in prose ("C" / "D+E").
+export function wantedText(listener) {
+  return listenerNotes(listener).join('+');
+}
+
+// Number of gust cells in a level (the wind's strength — the wind
+// gauge's total).
+export function countGusts(level) {
+  let n = 0;
+  for (const row of level.rows) for (const ch of row) if (ch === '~') n++;
+  return n;
+}
+// The wave's first step, for the 'blocked' denial: true when the
+// ring has no path at all — the edge immediately ahead, or a wall
+// immediately ahead when the level has no echo. With echo a wall
+// first-step bounces back across the square, so the ring has a
+// path (and costs a turn like any other ring).
+export function firstStepBlocked(grid, bell, echo = false) {
   const d = DIRS[bell.facing];
   const cell = cellAt(grid, bell.x + d.dx, bell.y + d.dy);
-  return cell === null || cell.kind === '#';
+  if (cell === null) return true;
+  if (cell.kind === '#' && !echo) return true;
+  return false;
 }
 
 // ------------------------------------------------------------------ runs
@@ -930,6 +993,7 @@ export function createRun(level) {
     spent: new Set(), // bell ids rung this tune
     satisfied: new Set(), // listener ids satisfied
     heard: {}, // listener id -> Set of notes heard (harmony / chords)
+    gustsBent: new Set(), // "x,y" gust cells that bent a wave this tune (wind gauge)
     deniedReason: null,
     lastEvent: null,
   };
@@ -1032,7 +1096,7 @@ export function act(run, action) {
       run.deniedReason = 'spent';
       return false;
     }
-    if (firstStepBlocked(run.grid, bell)) {
+    if (firstStepBlocked(run.grid, bell, run.level.echo)) {
       run.deniedReason = 'blocked';
       return false;
     }
@@ -1042,10 +1106,25 @@ export function act(run, action) {
       wind: run.level.wind,
       echo: run.level.echo,
     });
+    // Wind gauge state: which gust cells have bent a wave so far.
+    for (const c of trace.path) {
+      if (run.grid.cells[c.y * run.grid.cols + c.x].kind === '~') run.gustsBent.add(c.x + ',' + c.y);
+    }
     const newly = [];
+    let chordPartial = null;
     for (const id of trace.reached) {
       const listener = run.level.listeners.find((l) => l.id === id);
       if (listener && hearNote(run, listener, bell.note)) newly.push(id);
+      // A chord note that lands but does not complete the chord
+      // is real progress, not a wrong note — report it so the
+      // shell can show which note is still missing.
+      else if (listener && listener.chord && listener.chord.includes(bell.note) && !run.satisfied.has(listener.id)) {
+        chordPartial = {
+          listener: listener.id,
+          heard: [...run.heard[listener.id]],
+          chord: listener.chord.slice(),
+        };
+      }
     }
     run.turn += 1;
     run.lastEvent = {
@@ -1055,6 +1134,8 @@ export function act(run, action) {
       path: trace.path,
       reached: trace.reached,
       satisfied: newly,
+      bounces: trace.bounces,
+      chordPartial,
       turn: run.turn,
     };
     resolveTurn(run);
@@ -1085,7 +1166,8 @@ export function rankFor(run) {
 // waste a turn and a bell, so no optimal solution contains one.
 // Deadline and budget prune dead branches (late beats budget,
 // as in resolveTurn).
-// opts: { ignoreWind } for the wind-blind bot.
+// opts: { ignoreWind, ignoreChord } for the wind-blind and
+// harmony-blind bots.
 function bfsSolve(level, grid, startRung, startSat, startHeard, baseTurn, opts = {}) {
   const bells = level.bells;
   const listeners = level.listeners;
@@ -1106,7 +1188,7 @@ function bfsSolve(level, grid, startRung, startSat, startHeard, baseTurn, opts =
     for (let bi = 0; bi < bells.length; bi++) {
       if (state.rung & (1 << bi)) continue;
       const bell = bells[bi];
-      if (firstStepBlocked(grid, bell)) continue;
+      if (firstStepBlocked(grid, bell, level.echo)) continue;
       const trace = traceWave(grid, bell, listeners, satisfied, {
         wind: level.wind,
         echo: level.echo,
@@ -1118,13 +1200,18 @@ function bfsSolve(level, grid, startRung, startSat, startHeard, baseTurn, opts =
       for (const id of trace.reached) {
         const li = lIndex.get(id);
         const listener = listeners[li];
-        if (listener.chord) {
-          const chordIdx = listener.chord.indexOf(bell.note);
+        // Harmony-blind: the chord requirement is ignored — the
+        // listener counts as satisfied by their first (lane) note
+        // alone. The path this finds is replayed through act(),
+        // where the real chord rule refuses it.
+        const chord = opts.ignoreChord ? null : listener.chord;
+        if (chord) {
+          const chordIdx = chord.indexOf(bell.note);
           if (chordIdx === -1) continue; // wrong note for this chord
           if (newHeard[li] & (1 << chordIdx)) continue; // already heard
           newHeard[li] |= (1 << chordIdx);
           useful = true;
-          if (listener.chord.every((n, ci) => newHeard[li] & (1 << ci))) {
+          if (chord.every((n, ci) => newHeard[li] & (1 << ci))) {
             newSat |= (1 << li);
           }
         } else if (bell.note === listener.note) {

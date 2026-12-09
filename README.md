@@ -17,7 +17,9 @@ Ring one bell per turn. Its sound wave travels across the square in the directio
 
 - **One ring per turn.** Click a bell — or its brass button, or press its number key — and its wave travels the square. Each bell rings only once per tune: the clapper needs resetting. **Space** waits a turn.
 - **Reach every listener** — each villager waits for one note, by their deadline — inside the turn budget.
-- **The wind bends the waves.** A wave crossing a gust cell turns to follow the wind. Read the wind vane before you ring.
+- **The wind bends the waves.** A wave crossing a gust cell turns to follow the wind. Read the wind vane before you ring — the gauge shows how many gust cells have bent a wave this tune.
+- **Stone echoes.** A wave that hits a stone wall head-on echoes back across the square. A listener standing behind a bell can only hear the echo.
+- **Harmony.** Some listeners wait for two notes at once. Each wave that reaches them adds its note; their bubble shows which notes have been heard. One note is never enough.
 - Denied rings cost nothing and always name the reason (spent bell, no wave path). There is **no suggested bell**: reading the square is the skill.
 - Score: 1000 for clearing, 300 per listener, 50 per turn spare. Best score and rank (S within 1 ring of par · A within 4 · B any other clear) are saved per tower; clearing unlocks the next. Restart is instant.
 
@@ -32,22 +34,26 @@ Ring one bell per turn. Its sound wave travels across the square in the directio
 | 5 | The South Wind | 8 | 8 | Rosa hears only the gust-bent wave |
 | 6 | The Colonnade | 9 | 9 | Roof bells sing straight down; a wall blocks the low bells |
 | 7 | The North Wind | 10 | 10 | The wind blows up from the valley |
-| 8 | The Garden Wall | 11 | 11 | Three lanes + a pair; walls hum with the tune |
+| 8 | The Garden Wall | 11 | 11 | Three lanes + a pair; Stefan hears only the echo off the wall |
 | 9 | The East Wind | 12 | 12 | The wave climbs the west wall, then bends east |
-| 10 | The Walled Song | 13 | 13 | Wind + wall: Ingrid's corner is gust-only |
-| 11 | The Long Evening | 14 | 14 | Four lanes, one long tune — pure ordering |
-| 12 | The Full Carillon | 15 | 15 | Wind, wall, and the high bell that sings last |
+| 10 | The Walled Song | 13 | 13 | Wind + echo: Clara hears only the echo, once Ingrid has heard |
+| 11 | The Long Evening | 14 | 15 | Four lanes, one long tune — Clara waits for D+E |
+| 12 | The Full Carillon | 15 | 16 | Wind, wall, and Anya's chord (F+A) |
 
-Pars are solver-certified (exact BFS over rung-mask × satisfied-mask). Budgets are par + 3. Every listener is reachable by exactly one bell — no second chances for blind play (asserted in `tests/smoke.js`).
+Pars are solver-certified (exact BFS over rung-mask × satisfied-mask × chord-progress). Budgets are par + 3. Every listener is reachable by exactly one bell per note they wait for — no second chances for blind play (asserted in `tests/smoke.js`).
 
 ## v0.3.0 — feel & juice (M3)
 
 Every ring now answers in under a second, on the bell, in the square, and on the board at once: the bell swings, a brighter golden wave with a pulsing head rides the path and leaves a longer trail, the listener's board pip pops, the score runs live (300 per listener heard), and the generative music gains a voice per satisfied listener. A wrong note is no longer silence — the listener shakes their head, a rose burst marks the swallowed wave, and the toast names them ("Marta wanted C — the E wave was swallowed"). A wave that reaches nobody says so. Gust bends are marked where the wave turns. Hovering a brass button lights its bell in the tower, and hovering a bell lights its button. A listener one turn from their deadline warns by name, once per tune, and the last turn of the budget warns too. The hint and flow lines now sit on a dark ledger backing so they read over the white rooftops.
 
-## Depth systems (locked at M1–M2, defined + unit-tested in `physics.js`)
+## v0.4.0 — depth systems (M4)
 
-- **Wind & Echoes** — gusts bend waves today; stone walls will echo them back across the square in a later milestone (the `echo` rule is implemented and tested, M1–M2 levels don't use it). M2 plants the wall placements that will later echo.
-- **Harmony** — one day the choir will ask for two notes at once (chord listeners are implemented and tested, M1–M2 listeners are single-note).
+The two locked systems are live in the late towers. **Wind & Echoes:** stone walls now throw the sound back — a wave that hits a wall head-on reverses and travels back across the square. Towers 8 and 10 each hide a listener behind a bell, where only the echo can reach them (Tower 10's echo only sings once Ingrid has heard her wind note). The echo is marked where it happens ("Echo off the stone!" + a cool burst + a low repeat tone), and the wind gauge counts how many gust cells have bent a wave this tune. **Harmony:** Towers 11 and 12 each hold a chord listener — Clara waits for D+E, Anya for F+A. Each wave that reaches them adds its note; their bubble lights the heard notes, their board pip reads as half-heard, and the tune only counts them when both notes have landed. A chord costs two rings for one listener, so the chord towers run one ring over their listener count (pars 15 and 16). Also fixed: a fresh tune no longer inherits the last tune's toast, and win particles no longer drift into the next run or the menu.
+
+## Depth systems (live at M4)
+
+- **Wind & Echoes** — gusts bend waves, and stone walls echo them back across the square (live in Towers 8 and 10). The wind gauge shows how many gust cells have bent a wave this tune.
+- **Harmony** — the choir asks for two notes at once (live in Towers 11 and 12): Clara waits for D+E, Anya for F+A. A chord listener blocks its lane until both notes have been heard.
 
 ## Tech
 
@@ -69,10 +75,12 @@ npm run serve        # local server on :8962
 
 ## Bot gates (all measured, see `tests/bot.js`)
 
-- Decision bot (exact BFS, replayed through the public ring inputs) clears every tower at par (4–15).
+- Decision bot (exact BFS, replayed through the public ring inputs) clears every tower at par (4–13, 15, 16).
 - No-input, ring-nearest, and ring-loudest bots lose every tower.
 - Random-act bot wins **0/500** on every tower (100 seeds × 5 seed bases).
 - Wind-blind bot (solver with gusts disabled) fails the wind Towers 3, 5, 7, 9, 10, 12 — a gust bend is the only route to at least one listener there — and clears the calm Towers 1, 2, 4, 6, 8, 11.
+- Harmony-blind bot (solver with chord requirements disabled, replayed through the real rules) fails the chord Towers 11 and 12 — one note is never enough — and clears the single-note Towers 1–10 at par.
+- Echo-blind bot (solver on a clone with echo disabled) fails the echo Towers 8 and 10 — only the wall's echo reaches the listener behind the bell — and clears the non-echo towers at par.
 
 ## License
 

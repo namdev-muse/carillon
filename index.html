@@ -33,12 +33,12 @@
     <span id="hud-turns" class="hud-turns" title="Turns remaining">TURNS 7</span>
     <span id="hud-turns-bar" class="hud-turns-bar" aria-hidden="true"><span id="hud-turns-fill"></span></span>
     <span id="hud-listeners" class="hud-listeners" title="Listeners — note and deadline per villager"><span class="hud-listeners-label">LISTENERS</span><span id="hud-listeners-pips"></span></span>
-    <span id="hud-wind" class="hud-wind" title="Wind — direction and strength"><span class="hud-wind-label">WIND</span><span id="hud-wind-vane">—</span></span>
+    <span id="hud-wind" class="hud-wind" title="Wind — direction and strength"><span class="hud-wind-label">WIND</span><span id="hud-wind-vane">—</span><span id="hud-wind-gauge" class="hud-wind-gauge" aria-hidden="true"><span id="hud-wind-gauge-fill"></span></span></span>
   </div>
   <div class="hud-right">
     <span id="bell-buttons" class="bell-buttons" role="group" aria-label="Tower bells"></span>
-    <button id="chip-wind" class="chip" type="button" aria-label="Wind and echoes">WIND &amp; ECHOES ?</button>
-    <button id="chip-harmony" class="chip" type="button" aria-label="Harmony">HARMONY ?</button>
+    <button id="chip-wind" class="chip" type="button" aria-label="Wind and echoes">WIND &amp; ECHOES</button>
+    <button id="chip-harmony" class="chip" type="button" aria-label="Harmony">HARMONY</button>
     <button id="btn-mute-hud" class="icon-btn" type="button" aria-label="Toggle sound">Sound: On</button>
     <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game">Pause</button>
   </div>
@@ -65,7 +65,7 @@
       <button id="btn-settings" class="btn" type="button">Settings</button>
       <button id="btn-mute-menu" class="btn small" type="button">Sound: On</button>
       <p id="menu-best" class="menu-best"></p>
-      <p id="menu-version" class="menu-version">Carillon v0.3.0</p>
+      <p id="menu-version" class="menu-version">Carillon v0.4.0</p>
     </div>
   </div>
 </div>
@@ -87,10 +87,11 @@
     <ul class="howto-list">
       <li><strong>One ring per turn.</strong> Click a bell — or its brass button, or press its number key — and its sound wave travels across the square in the direction the bell faces. Each bell can ring only once per tune: the clapper needs resetting. <strong>Space</strong> waits a turn.</li>
       <li><strong>Reach every listener</strong> — each villager waits for one note, by their deadline — inside the turn budget. A wave stops at the first villager it reaches: the right note satisfies them, the wrong note is swallowed and the wave ends. A satisfied villager joins the square, so later waves pass through where they stood — the villager in front must hear their note before the wave behind them can get through.</li>
-      <li><strong>The wind bends the waves.</strong> A wave that crosses a gust cell turns to follow the wind. Read the wind vane before you ring.</li>
+      <li><strong>The wind bends the waves.</strong> A wave that crosses a gust cell turns to follow the wind. Read the wind vane before you ring — the gauge shows how many gust cells have bent a wave this tune.</li>
+      <li><strong>Stone echoes.</strong> A wave that hits a stone wall head-on echoes back across the square. A listener standing behind a bell can only hear the echo.</li>
+      <li><strong>Harmony.</strong> Some listeners — the choir — wait for two notes at once. Each wave that reaches them adds its note, and their bubble shows which notes have been heard. One note is never enough.</li>
       <li>Denied rings cost nothing and always name the reason. There is <strong>no suggested bell</strong>: reading the square is the skill.</li>
       <li>Score: 1000 for clearing, 300 per listener, 50 per turn spare. Best score and rank (S within 1 ring of par · A within 4 · B any other clear) are saved per tower; clearing unlocks the next. Restart is instant with fresh bells — failure is cheap.</li>
-      <li><strong>Wind &amp; Echoes</strong> and <strong>Harmony</strong> are locked for now — their rules are written, and their slots will open in later towers.</li>
     </ul>
     <h3>Controls</h3>
     <ul class="howto-list">
