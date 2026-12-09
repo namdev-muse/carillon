@@ -1,4 +1,4 @@
-/* Carillon v0.4.0 — the ringer's ledger.
+/* Carillon v0.5.0 — the ringer's ledger.
    Dusk blue, brass gold, stone grey, lantern amber, snow white.
    Nothing here could be pasted into another game unchanged: the
    panels are ledger paper, the buttons are brass bells, the title
@@ -186,13 +186,16 @@ body.reduce-flashing .hit-flash { display: none; }
 .pop {
   position: absolute; font-family: var(--serif); font-weight: bold; font-size: 22px;
   color: var(--brass-bright); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
-  animation: pop-rise 900ms ease-out forwards; white-space: nowrap;
+  /* M5: 2000ms rise to match the 2400ms lifetime — pops must stay
+     readable, not flash and vanish (M4 live-playtest finding). */
+  animation: pop-rise 2000ms ease-out forwards; white-space: nowrap;
 }
 .pop.good { color: #cfe8b8; }
 .pop.bad { color: #e8a49b; }
 @keyframes pop-rise {
   0% { opacity: 0; transform: translateY(8px) scale(0.8); }
-  15% { opacity: 1; transform: translateY(0) scale(1.08); }
+  8% { opacity: 1; transform: translateY(0) scale(1.08); }
+  75% { opacity: 1; transform: translateY(-20px) scale(1); }
   100% { opacity: 0; transform: translateY(-46px) scale(1); }
 }
 
@@ -219,12 +222,32 @@ body.reduce-flashing .hit-flash { display: none; }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .panel-menu { text-align: center; width: min(680px, 94vw); }
+/* M5: the menu eases in piece by piece — rule, title, subtitle,
+   tagline, actions — instead of landing all at once. */
+.panel-menu .title-rule, .panel-menu h1, .panel-menu .title-sub,
+.panel-menu .tagline, .panel-menu .menu-actions {
+  animation: menu-rise 500ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+.panel-menu .title-rule { animation-delay: 40ms; }
+.panel-menu h1 { animation-delay: 90ms; }
+.panel-menu .title-sub { animation-delay: 160ms; }
+.panel-menu .tagline { animation-delay: 220ms; }
+.panel-menu .menu-actions { animation-delay: 300ms; }
+@keyframes menu-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .title-rule { display: flex; align-items: center; gap: 14px; margin: 0 0 6px; }
 .title-rule span:first-child, .title-rule span:last-child {
   flex: 1; height: 2px; background: linear-gradient(90deg, transparent, var(--brass-dark));
 }
 .title-rule span:last-child { background: linear-gradient(90deg, var(--brass-dark), transparent); }
-.title-bell { font-size: 26px; color: var(--brass-dark); }
+/* M5: the title bell sways gently, like a bell at rest. */
+.title-bell { font-size: 26px; color: var(--brass-dark); display: inline-block; animation: bell-sway 3.2s ease-in-out infinite; transform-origin: 50% 0; }
+@keyframes bell-sway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
 .panel h1 {
   margin: 0; font-family: var(--serif); font-size: 64px; letter-spacing: 0.14em;
   color: var(--dusk);

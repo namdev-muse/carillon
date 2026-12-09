@@ -290,7 +290,7 @@ function skyTexture() {
 // Stone paving with courses and wear — the square floor.
 function floorTexture(seed) {
   return canvasTexture(512, (g, s) => {
-    g.fillStyle = '#5d6068';
+    g.fillStyle = '#484b52';
     g.fillRect(0, 0, s, s);
     const rows = 8;
     for (let r = 0; r < rows; r++) {
@@ -300,7 +300,7 @@ function floorTexture(seed) {
         const w = s / 4;
         const off = (r % 2) * w * 0.5;
         const x = ((c * w + off) % s) - w * 0.5;
-        const shade = 88 + ((seed * 37 + r * 13 + c * 7) % 26);
+        const shade = 62 + ((seed * 37 + r * 13 + c * 7) % 22);
         g.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 8})`;
         g.fillRect(x + 2, y + 2, w - 4, h - 4);
         // Wear: a lighter top edge where feet pass.
@@ -312,6 +312,31 @@ function floorTexture(seed) {
     g.fillStyle = 'rgba(123, 160, 91, 0.16)';
     for (let i = 0; i < 40; i++) {
       g.fillRect(Math.random() * s, Math.random() * s, 6 + Math.random() * 14, 2);
+    }
+  });
+}
+
+// Stone courses for the echo walls: horizontal courses with
+// offset joints and shade variation, so the walls read as built
+// stone instead of flat blocks (M5 materials pass).
+function wallTexture() {
+  return canvasTexture(256, (g, s) => {
+    g.fillStyle = '#3a3f47';
+    g.fillRect(0, 0, s, s);
+    const rows = 5;
+    for (let r = 0; r < rows; r++) {
+      const y = (r / rows) * s;
+      const h = s / rows;
+      for (let c = 0; c < 2; c++) {
+        const w = s / 2;
+        const off = (r % 2) * w * 0.5;
+        const x = ((c * w + off) % s) - w * 0.5;
+        const shade = 82 + ((r * 17 + c * 11) % 22);
+        g.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 6})`;
+        g.fillRect(x + 2, y + 2, w - 4, h - 4);
+        g.fillStyle = 'rgba(244, 241, 232, 0.07)';
+        g.fillRect(x + 2, y + 2, w - 4, 3);
+      }
     }
   });
 }
@@ -396,7 +421,7 @@ function initThree() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 0.95;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
 
@@ -440,12 +465,18 @@ function initThree() {
   buildBackdrop();
   buildVillage();
   buildTower();
+  // M5: the echo walls wear the stone-course texture (flat
+  // wallMat read as a plain white block in the M4 scorecard).
+  wallMat.map = wallTexture();
+  wallMat.needsUpdate = true;
 
   // Post: mild bloom so lanterns and windows glow, never the style.
+  // M5: strength down and threshold up — the old 0.32/0.86 blew the
+  // snow caps and pale floor out to white.
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.55, 0.86,
+    new THREE.Vector2(window.innerWidth, window.innerHeight), 0.25, 0.5, 0.92,
   );
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -508,7 +539,7 @@ function frameCamera() {
 function buildBackdrop() {
   const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x2c3a5c, roughness: 1, flatShading: true });
   const ridgeMatFar = new THREE.MeshStandardMaterial({ color: 0x4a5a80, roughness: 1, flatShading: true });
-  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.9, flatShading: true });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xc4beb0, roughness: 0.9, flatShading: true });
   const mkRidge = (z, heights, mat) => {
     const group = new THREE.Group();
     let x = -34;
@@ -536,30 +567,34 @@ function buildVillage() {
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6b6f78, roughness: 0.95 });
   const stoneMat2 = new THREE.MeshStandardMaterial({ color: 0x7d7468, roughness: 0.95 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x4a3a30, roughness: 0.9 });
-  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.85 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xc4beb0, roughness: 0.85 });
   const winMat = new THREE.MeshStandardMaterial({ color: 0x2a2416, emissive: 0xf5b942, emissiveIntensity: 1.6 });
   const spots = [
     [-9.5, -5.5, 0.4], [-9.5, 0.5, -0.3], [-9.5, 5.5, 0.2],
     [9.5, -5.5, -0.5], [9.5, 0.5, 0.3], [9.5, 5.5, -0.2],
-    [-6, 7.5, 0.1], [6, 7.5, -0.15], [0, 8.2, 0.5],
+    // M5: the foreground houses stood at z 7.5/8.2 and occluded the
+    // square's front row (Petra) — pushed out and kept low.
+    [-6, 9.6, 0.1], [6, 9.6, -0.15], [0, 10.2, 0.5],
   ];
   for (const [x, z, ry] of spots) {
     const house = new THREE.Group();
     const w = 3 + Math.random() * 1.2;
     const d = 2.6 + Math.random() * 0.8;
-    const h = 2 + Math.random() * 0.9;
+    const front = z > 7;
+    const h = front ? 1.5 + Math.random() * 0.4 : 2 + Math.random() * 0.9;
+    const roofH = front ? 1.0 : 1.4;
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), Math.random() > 0.5 ? stoneMat : stoneMat2);
     body.position.y = h / 2;
     body.castShadow = true;
     body.receiveShadow = true;
     house.add(body);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 1.4, 4), roofMat);
-    roof.position.y = h + 0.7;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, roofH, 4), roofMat);
+    roof.position.y = h + roofH / 2;
     roof.rotation.y = Math.PI / 4;
     roof.castShadow = true;
     house.add(roof);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.8, 0.5, 4), snowMat);
-    cap.position.y = h + 1.25;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * (front ? 0.55 : 0.8), 0.5, 4), snowMat);
+    cap.position.y = h + roofH - 0.15;
     cap.rotation.y = Math.PI / 4;
     house.add(cap);
     // Two lit windows facing the square.
@@ -747,7 +782,7 @@ function buildLeaves(count) {
 }
 
 // ------------------------------------------------------------------ level view
-const squareMat = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+const squareMat = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.3 });
 const gustMat = new THREE.MeshStandardMaterial({ color: 0x3a4a70, roughness: 0.9, transparent: true, opacity: 0.85 });
 const wallMat = new THREE.MeshStandardMaterial({ color: 0x5d6068, roughness: 0.95 });
 const standMat = new THREE.MeshStandardMaterial({ color: 0x8a6d1f, metalness: 0.7, roughness: 0.45 });
@@ -854,7 +889,16 @@ function buildLevelView(level) {
     plaque.position.y = 2.05;
     group.add(plaque);
     // Facing arrow on the paving: the direction the wave travels.
+    // A dark slate underlay so the gold reads on the pale paving
+    // (M5: the yellow-on-white contrast fix).
     const arrow = new THREE.Group();
+    const under = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.52, 1.05),
+      new THREE.MeshBasicMaterial({ color: 0x1a2027, transparent: true, opacity: 0.55 }),
+    );
+    under.rotation.x = -Math.PI / 2;
+    under.position.set(0, 0.015, 0.32);
+    arrow.add(under);
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.55), new THREE.MeshBasicMaterial({ color: 0xe8c85a }));
     shaft.position.z = 0.28;
     arrow.add(shaft);
@@ -917,9 +961,20 @@ function buildLevelView(level) {
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.04;
     group.add(ring);
+    // A carried lantern, dark until the listener hears their note
+    // — then it lights, so the square visibly gathers light as the
+    // tune completes (M5: world-visible progression in the 3D scene,
+    // not just the listener board).
+    const lantern = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.95 }),
+    );
+    lantern.position.set(0.42, 1.05, 0.1);
+    lantern.visible = false;
+    group.add(lantern);
     group.position.set(w.x, 0, w.z);
     boardGroup.add(group);
-    listenerViews.push({ listener, group, body, bubble, bubbleTex, ring, gathered: false, walkT: 0, shakeT: 0, chordKey: '', home: new THREE.Vector3(w.x, 0, w.z) });
+    listenerViews.push({ listener, group, body, bubble, bubbleTex, ring, lantern, gathered: false, walkT: 0, shakeT: 0, chordKey: '', home: new THREE.Vector3(w.x, 0, w.z) });
   });
 
   // Wind vane points at the level wind (or rests north when calm).
@@ -939,7 +994,7 @@ function buildLevelView(level) {
 
 let _snowMat = null;
 function snowMatShared() {
-  if (!_snowMat) _snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.85 });
+  if (!_snowMat) _snowMat = new THREE.MeshStandardMaterial({ color: 0xc4beb0, roughness: 0.85 });
   return _snowMat;
 }
 
@@ -1075,7 +1130,7 @@ function flash() {
   el.classList.add('on');
   setTimeout(() => el.classList.remove('on'), 110);
 }
-function toast(text, ms = 2600) {
+function toast(text, ms = 4000) {
   const el = $('hud-toast');
   el.textContent = text;
   el.classList.remove('hidden');
@@ -1087,6 +1142,9 @@ function toast(text, ms = 2600) {
 // tune's words — the M3 live-playtest stale-toast finding).
 function hideToast() {
   clearTimeout(toast._t);
+  // M5: clear the text too — the M4 live playtest found the old
+  // warning still sitting in the DOM after Try Again.
+  $('hud-toast').textContent = '';
   $('hud-toast').classList.add('hidden');
 }
 // Deactivate every pooled particle (a win burst must not float
@@ -1105,9 +1163,10 @@ function popAt(screenX, screenY, text, kind = '') {
   el.style.left = screenX + 'px';
   el.style.top = screenY + 'px';
   pops.appendChild(el);
-  // 1500ms: long enough to read (and for the render check to see
-  // it under slow swiftshader frames), short enough to stay a pop.
-  setTimeout(() => el.remove(), 1500);
+  // 2400ms: long enough to read (M5 — the M4 live playtest found
+  // the 1500ms pops unreadable at browser-tooling latency), short
+  // enough to stay a pop.
+  setTimeout(() => el.remove(), 2400);
 }
 function screenOf(world) {
   const v = new THREE.Vector3(world.x, world.y, world.z).project(camera);
@@ -1416,6 +1475,10 @@ function syncLevelView(instant = false) {
     if (done && !lv.gathered) {
       lv.gathered = true;
       lv.walkT = 0.0001;
+      // The lantern lights as they gather: warm light in the
+      // square, not just a pip on the board (M5).
+      lv.lantern.visible = true;
+      lv.body.material.emissive.setHex(0x2a1f08);
       // The bubble becomes a golden check: the note is heard.
       // A chord bubble is wide (two notes); swap it back to the
       // square check so the mark stays round.
@@ -1645,9 +1708,14 @@ function onKeyDown(ev) {
     }
   } else if (state.phase === 'pause' && (k === 'p' || k === 'P' || k === 'Enter')) {
     resumeGame();
-  } else if ((state.phase === 'complete' || state.phase === 'gameover') && k === 'Enter') {
-    if (state.phase === 'complete') nextLevel();
-    else restartLevel();
+  } else if (state.phase === 'complete' || state.phase === 'gameover') {
+    // R restarts from the win/lose panels too (M5: the M4 live
+    // playtest found R did nothing on the win panel).
+    if (k === 'r' || k === 'R') { restartLevel(); return; }
+    if (k === 'Enter') {
+      if (state.phase === 'complete') nextLevel();
+      else restartLevel();
+    }
   }
 }
 
@@ -1710,12 +1778,9 @@ function updateDemo(now) {
       const view = bellViews.find((v) => v.bell.id === mv.bell);
       if (view) { view.swingT = 0.0001; view.spent = true; }
       if (ev && ev.path && ev.path.length) startWaveAnimation(ev.path, ev.note);
-      if (ev && ev.satisfied && ev.satisfied.length) {
-        for (const lid of ev.satisfied) {
-          const lv = listenerViews.find((v) => v.listener.id === lid);
-          if (lv) { lv.gathered = true; lv.walkT = 0.0001; }
-        }
-      }
+      // Satisfied listeners gather via syncLevelView below — it
+      // lights their lanterns too (M5); don't pre-set gathered
+      // here or the lantern branch never fires.
       syncLevelView();
     }
   } else {
@@ -1882,6 +1947,11 @@ window.__carillon = {
     get screenStack() { return [...state.screenStack]; },
   },
   ring(bellId) { return doRing(bellId, 'hook'); },
+  // M5 hook: 3D listener views — gathered state + lantern, for
+  // the render check's world-visible-progression assertion.
+  views() {
+    return listenerViews.map((lv) => ({ id: lv.listener.id, gathered: lv.gathered, lantern: lv.lantern ? lv.lantern.visible : false }));
+  },
   wait() { return doWait(); },
   startLevel(id) { return startLevelById(id); },
   solution(id) {

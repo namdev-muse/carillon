@@ -74,7 +74,7 @@
 // reading the square is the skill. The gate outranks the sketch
 // (Harborlight M1 lesson).
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 export const NOTES = ['C', 'D', 'E', 'F', 'G', 'A'];
 export const NOTE_NAMES = {
