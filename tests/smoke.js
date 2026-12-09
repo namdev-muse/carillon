@@ -1,10 +1,10 @@
-// Carillon v0.3.0 — smoke tests for the pure sim (physics.js).
+// Carillon v0.4.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, LEVELS, NOTES, levelById, parseLevel,
   createRun, startRun, act, solve, solveFromRun, rankFor,
   listenersDone, traceWave, firstStepBlocked, bendDirection,
-  mulberry32,
+  listenerNotes, wantedText, countGusts, mulberry32,
 } from '../physics.js';
 
 let passed = 0;
@@ -15,7 +15,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Carillon ' + VERSION);
-check('version is 0.3.0', VERSION === '0.3.0', VERSION);
+check('version is 0.4.0', VERSION === '0.4.0', VERSION);
 check('12 levels defined', LEVELS.length === 12);
 check('notes are C D E F G A', NOTES.join('') === 'CDEFGA');
 
@@ -48,18 +48,23 @@ for (const level of LEVELS) {
       `score=${replay.score}`);
   }
 }
-check('solver pars strictly increasing (4 < 5 < ... < 15)',
+check('solver pars strictly increasing (4 < 5 < ... < 13 < 15 < 16)',
   pars.length === 12 && pars.every((p, i) => i === 0 || p > pars[i - 1]), pars.join(','));
-check('solver pars are the recorded pars 4..15',
-  pars.join(',') === '4,5,6,7,8,9,10,11,12,13,14,15', pars.join(','));
+check('solver pars are the recorded pars 4..13,15,16 (chord towers cost one extra ring)',
+  pars.join(',') === '4,5,6,7,8,9,10,11,12,13,15,16', pars.join(','));
 
-// --- one bell per listener (M2 design invariant) ---------------------------
+// --- one bell per listener note (M2 design invariant, M4 chord-aware) ---------
 // For each bell, trace its wave with ALL listeners satisfied (every
-// cell open) to get its full geometric path. Exactly one listener
-// in that path may match the bell's note (its target); a decoy
-// matches none. And each listener must be reachable by exactly one
-// bell — otherwise the solver state space and the bot gates lose
-// their teeth (a second route is a second chance for blind play).
+// cell open) to get its full geometric path. A bell matches a
+// listener when the bell's note is one of the notes the listener
+// waits for (their single note, or one of their chord notes); a
+// bell may match at most one listener, and each listener must be
+// reachable by exactly one bell per note they wait for — otherwise
+// the solver state space and the bot gates lose their teeth (a
+// second route is a second chance for blind play). A chord listener
+// therefore has two correct bells (one per chord note). A bell
+// whose first step is a wall is blocked — unless the level has
+// echo, where the wall bounces the wave back (M4).
 // No bell may be first-step blocked: a blocked ring costs no turn,
 // so it cannot serve as a decoy.
 {
@@ -69,24 +74,29 @@ check('solver pars are the recorded pars 4..15',
     const bellPath = new Map();
     let ok = true;
     for (const b of level.bells) {
-      if (firstStepBlocked(grid, b)) { ok = false; console.error(`    L${level.id}: bell ${b.id} is first-step blocked`); }
+      if (firstStepBlocked(grid, b, level.echo)) { ok = false; console.error(`    L${level.id}: bell ${b.id} is first-step blocked`); }
       const tr = traceWave(grid, b, level.listeners, allSat, { wind: level.wind, echo: level.echo });
       const inPath = level.listeners.filter((l) => tr.path.some((c) => c.x === l.x && c.y === l.y));
-      const matching = inPath.filter((l) => l.note === b.note);
+      const matching = inPath.filter((l) => listenerNotes(l).includes(b.note));
       if (matching.length > 1) { ok = false; console.error(`    L${level.id}: bell ${b.id} matches ${matching.length} listeners`); }
       bellPath.set(b.id, { inPath, matching });
     }
     let nCorrect = 0;
+    const nChord = level.listeners.filter((l) => l.chord).length;
     for (const l of level.listeners) {
       const reachers = level.bells.filter((b) => {
         const bp = bellPath.get(b.id);
-        return bp.inPath.some((x) => x.id === l.id) && b.note === l.note;
+        return bp.inPath.some((x) => x.id === l.id) && listenerNotes(l).includes(b.note);
       });
-      if (reachers.length !== 1) { ok = false; console.error(`    L${level.id}: listener ${l.id} reachable by ${reachers.length} bells`); }
+      for (const note of listenerNotes(l)) {
+        const byNote = reachers.filter((b) => b.note === note);
+        if (byNote.length !== 1) { ok = false; console.error(`    L${level.id}: listener ${l.id} has ${byNote.length} bells for note ${note}`); }
+      }
+      if (reachers.length !== listenerNotes(l).length) { ok = false; console.error(`    L${level.id}: listener ${l.id} reachable by ${reachers.length} bells, needs ${listenerNotes(l).length}`); }
     }
     for (const bp of bellPath.values()) if (bp.matching.length === 1) nCorrect++;
-    if (nCorrect !== level.listeners.length) ok = false;
-    check(`L${level.id}: one bell per listener (${nCorrect} correct bells, rest pure decoys)`, ok);
+    if (nCorrect !== level.listeners.length + nChord) { ok = false; console.error(`    L${level.id}: ${nCorrect} correct bells, expected ${level.listeners.length + nChord}`); }
+    check(`L${level.id}: one bell per listener note (${nCorrect} correct bells, rest pure decoys)`, ok);
   }
 }
 
@@ -307,7 +317,7 @@ check('solver pars are the recorded pars 4..15',
   check('the solver finds no solution past a wall', solve(level) === null);
 }
 
-// --- echo (M4 — defined + unit-tested, NOT used by M1 levels) ------------------
+// --- echo (M4 — live in Towers 8 and 10) --------------------------------------
 {
   // A bell faces a wall; the listener stands BEHIND the bell. With
   // echo the wave reverses off the wall and satisfies them.
@@ -322,6 +332,10 @@ check('solver pars are the recorded pars 4..15',
   const trace = traceWave(grid, level.bells[0], level.listeners, new Set(), { wind: null, echo: true });
   check('echo: the wave reverses off the wall and reaches the listener behind',
     trace.reached.includes('a'), JSON.stringify(trace.path));
+  check('echo: the trace names the wall it bounced off',
+    trace.bounces.length === 1 && trace.bounces[0].x === 3 && trace.bounces[0].y === 0, JSON.stringify(trace.bounces));
+  check('echo: the path shows the whole journey (out to the stone and back)',
+    trace.path.length === 5 && trace.path[1].x === 3 && trace.path[4].x === 0, JSON.stringify(trace.path));
   const traceNoEcho = traceWave(grid, level.bells[0], level.listeners, new Set(), { wind: null, echo: false });
   check('echo: without the echo rule the same wave stops at the wall',
     traceNoEcho.reached.length === 0, JSON.stringify(traceNoEcho.path));
@@ -329,7 +343,40 @@ check('solver pars are the recorded pars 4..15',
     const sol = solve(level);
     return sol !== null && sol.turns === 1;
   })());
-  check('echo: M1–M2 levels do not opt in', LEVELS.every((l) => l.echo === false));
+  check('echo: exactly Towers 8 and 10 opt in',
+    LEVELS.filter((l) => l.echo).map((l) => l.id).join(',') === '8,10',
+    LEVELS.filter((l) => l.echo).map((l) => l.id).join(','));
+  // A wall first-step bounces with echo, and is blocked without it.
+  // (The test bell stands next to the wall: its first step IS the wall.)
+  const wallBell = { id: 'w1', note: 'C', x: 2, y: 0, facing: 'E' };
+  check('echo: a wall first-step bounces (not a denial) when the level echoes',
+    firstStepBlocked(grid, wallBell, true) === false);
+  check('echo: the same wall first-step is blocked without echo',
+    firstStepBlocked(grid, wallBell, false) === true);
+  // Tower 8, live: the E bell at (1,4) rings the echo to Stefan.
+  const r8 = startRun(8);
+  act(r8, { type: 'ring', bell: 'b1_4' });
+  check('echo: Tower 8 rings the echo on turn 1 and satisfies Stefan',
+    r8.satisfied.has('j') && r8.turn === 1, `satisfied=${[...r8.satisfied]}`);
+  check('echo: Tower 8 lastEvent names the wall it bounced off',
+    r8.lastEvent.bounces.length === 1 && r8.lastEvent.bounces[0].x === 3 && r8.lastEvent.bounces[0].y === 4,
+    JSON.stringify(r8.lastEvent.bounces));
+  check('echo: the echo-blind solver finds no Tower 8 solution', (() => {
+    const clone = { ...levelById(8), echo: false };
+    return solve(clone) === null;
+  })());
+  // Tower 10, live: the echo only sings once Ingrid has heard.
+  const r10 = startRun(10);
+  act(r10, { type: 'ring', bell: 'b4_2' });
+  check('echo: Tower 10 rings the echo too early — Ingrid swallows it, Clara waits',
+    r10.satisfied.size === 0 && r10.turn === 1, `satisfied=${[...r10.satisfied]}`);
+  act(r10, { type: 'ring', bell: 'b0_0' });
+  check('echo: Tower 10 Ingrid hears the wind note on turn 2',
+    r10.satisfied.has('a'), `satisfied=${[...r10.satisfied]}`);
+  check('echo: the echo-blind solver finds no Tower 10 solution', (() => {
+    const clone = { ...levelById(10), echo: false };
+    return solve(clone) === null;
+  })());
 }
 
 // --- harmony (M4 — defined + unit-tested, NOT used by M1 levels) ----------------
@@ -372,7 +419,61 @@ check('solver pars are the recorded pars 4..15',
     const sol = solve(level2);
     return sol !== null && sol.turns === 2;
   })());
-  check('harmony: M1–M2 listeners are all single-note', LEVELS.every((l) => l.listeners.every((li) => li.chord === null)));
+  check('harmony: exactly two chord listeners live — Clara (Tower 11, D+E) and Anya (Tower 12, F+A)',
+    LEVELS.flatMap((l) => l.listeners.filter((li) => li.chord).map((li) => l.id + ':' + li.name + ':' + li.chord.join('+'))).join(',') === '11:Clara:D+E,12:Anya:F+A',
+    LEVELS.flatMap((l) => l.listeners.filter((li) => li.chord).map((li) => l.id + ':' + li.name)).join(','));
+  check('harmony: wantedText reads the chord (D+E) and a single note (C)',
+    wantedText(levelById(11).listeners.find((l) => l.id === 'n')) === 'D+E' &&
+    wantedText(levelById(1).listeners.find((l) => l.id === 'a')) === 'C');
+  check('harmony: listenerNotes returns the chord or the single note',
+    listenerNotes(levelById(12).listeners.find((l) => l.id === 'i')).join('') === 'FA' &&
+    listenerNotes(levelById(1).listeners.find((l) => l.id === 'a')).join('') === 'C');
+  // Tower 12, live: Anya's chord arrives one note at a time.
+  const r12 = startRun(12);
+  const sol12 = solve(r12.level);
+  let partials = 0;
+  let firstNote = null;
+  for (const a of sol12.path) {
+    act(r12, a);
+    if (r12.lastEvent.chordPartial) {
+      partials++;
+      firstNote = r12.lastEvent.chordPartial.heard.join('+');
+    }
+    if (r12.satisfied.has('i')) break;
+  }
+  check('harmony: Tower 12 Anya hears one chord note first (partial, not satisfied)',
+    partials === 1 && firstNote !== null && r12.satisfied.has('i'), `partials=${partials} first=${firstNote}`);
+  check('harmony: the harmony-blind solver finds a shorter path (it cheats the chord)',
+    solve(levelById(12), { ignoreChord: true }).turns === 15, `ignoreChord=${JSON.stringify(solve(levelById(12), { ignoreChord: true }))}`);
+  check('harmony: replaying the harmony-blind path through the real rules does NOT win', (() => {
+    const blind = solve(levelById(12), { ignoreChord: true });
+    const run = startRun(12);
+    for (const a of blind.path) act(run, a);
+    while (run.phase === 'playing') act(run, { type: 'wait' });
+    return run.phase === 'lost';
+  })());
+  check('harmony: the harmony-blind solver still clears the non-chord towers',
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((id) => {
+      const s = solve(levelById(id), { ignoreChord: true });
+      return s !== null && s.turns === levelById(id).par;
+    }));
+}
+
+// --- wind gauge (M4 — gust strength the player has used) ----------------------
+{
+  check('wind gauge: countGusts counts the gust cells per level',
+    countGusts(levelById(3)) === 1 && countGusts(levelById(5)) === 1 &&
+    countGusts(levelById(1)) === 0 && countGusts(levelById(12)) === 1);
+  const run = startRun(3);
+  check('wind gauge: no gusts bent before any ring', run.gustsBent.size === 0);
+  act(run, { type: 'ring', bell: 'c1' });
+  check('wind gauge: the low-C ring bends the gust at (3,1)',
+    run.gustsBent.has('3,1') && run.gustsBent.size === 1, [...run.gustsBent].join(','));
+  act(run, { type: 'ring', bell: 'd1' });
+  check('wind gauge: a straight ring bends no gust',
+    run.gustsBent.size === 1, [...run.gustsBent].join(','));
+  const fresh = startRun(3);
+  check('wind gauge: a fresh tune starts with no gusts bent', fresh.gustsBent.size === 0);
 }
 
 // --- wrong-note listeners absorb the wave ---------------------------------------

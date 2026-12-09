@@ -1,21 +1,21 @@
-// Carillon v0.3.0 — headless browser render check.
+// Carillon v0.4.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless
 // browser, and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (the demo square replays
 //     the solver route behind the panels), with the version
 //     readable, no engine text, one clear primary Play action,
-//     3 towers
+//     12 towers
 //   - Play starts tower 1 with the HUD (turns gauge, listener
 //     board, wind readout, 14 brass bell buttons, WIND & ECHOES /
-//     HARMONY "?" chips); a real canvas click on a bell rings it
+//     HARMONY chips); a real canvas click on a bell rings it
 //     and the wave reads on screen within a second
 //   - a real-click playthrough (canvas clicks on the bells, no
 //     hook acts) clears tower 1 at exactly par in the real
 //     browser; the complete screen shows score + parts + rank S;
 //     the best score is saved; tower 2 unlocks
 //   - named denied cues: ringing a spent bell names its reason
-//     (Tide lesson), never silence; the "?" chips describe the
-//     locked systems on click
+//     (Tide lesson), never silence; the chips describe the wind /
+//     echo and harmony rules on click
 //   - wait spends a turn; restart (R) resets; pause focuses
 //     Resume; Enter resumes
 //   - a late loss (wasted rings past a deadline) fires the
@@ -29,6 +29,12 @@
 //     (300 per listener heard); hovering a brass button lights its
 //     3D bell and hovering a bell lights its button; a listener one
 //     turn from their deadline warns once, by name
+//   - M4 depth systems: an echo ring names the wall it bounced off
+//     (pop + burst + tone) and satisfies the listener behind the
+//     bell; a chord note lands as visible progress (pop + bubble
+//     + pip partial) and the chord completes only on the second
+//     note; the wind gauge counts bent gusts; a restart clears
+//     the stale toast and the pooled particles (M3 findings)
 //   - accessibility toggles (shake/flash/music/text/contrast)
 //     apply and persist
 //   - zero console errors and zero page errors
@@ -230,7 +236,7 @@ try {
   check('menu shows the version, no engine text', await page.evaluate(() => {
     const v = document.querySelector('#menu-version').textContent;
     const body = document.body.innerText;
-    return v.includes('v0.3.0') && !body.includes('Three.js') && !body.includes('0.160.0');
+    return v.includes('v0.4.0') && !body.includes('Three.js') && !body.includes('0.160.0');
   }));
   check('menu lists 12 towers in the tower select', await page.evaluate(() => {
     document.querySelector('#btn-levels').click();
@@ -254,10 +260,13 @@ try {
   }));
   check('HUD shows 14 brass bell buttons (one per tower bell)', await page.evaluate(() =>
     document.querySelectorAll('#bell-buttons .bell-btn').length === 14));
-  check('the "?" chips describe the locked systems on click', await page.evaluate(() => {
+  check('the chips describe the wind/echo and harmony rules on click', await page.evaluate(() => {
     document.querySelector('#chip-wind').click();
-    const t = document.getElementById('hud-toast').textContent;
-    return t.includes('Wind & Echoes') && t.includes('locked');
+    const t1 = document.getElementById('hud-toast').textContent;
+    document.querySelector('#chip-harmony').click();
+    const t2 = document.getElementById('hud-toast').textContent;
+    return t1.includes('Wind & Echoes') && t1.includes('echoes back') &&
+      t2.includes('Harmony') && t2.includes('two notes at once');
   }));
   await page.waitForTimeout(500);
 
@@ -424,6 +433,98 @@ try {
     return saved.settings && saved.settings.reduceFlashing === true && saved.settings.textSize === 'large';
   }));
   await page.evaluate(() => { document.getElementById('reduce-flashing').click(); const s = document.getElementById('text-size-select'); s.value = 'normal'; s.dispatchEvent(new Event('change')); });
+
+  // --- M4: echo, harmony, wind gauge, stale-state fixes ----------------------
+  // Echo, Tower 8: the E bell at (1,4) rings the wall and the
+  // echo comes back to Stefan behind the bell.
+  await page.goto(`http://127.0.0.1:${port}/?tower=8&unlock=1`, { waitUntil: 'commit', timeout: 90000 });
+  await page.waitForFunction(() => window.__carillon && window.__carillon.state.phase === 'playing', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__carillon.info().levelId === 8, null, { timeout: 15000 });
+  await page.evaluate(() => window.__carillon.ring('b1_4'));
+  await page.waitForFunction(() => window.__carillon.info().turn === 1, null, { timeout: 15000 });
+  check('echo ring satisfies the listener behind the bell (Tower 8 Stefan)', await page.evaluate(() => {
+    const i = window.__carillon.info();
+    return i.listeners.find((l) => l.id === 'j').done === true && i.turn === 1;
+  }));
+  check('echo ring names the wall it bounced off (pop + lastEvent)', await page.evaluate(() => {
+    const i = window.__carillon.info();
+    const pops = document.getElementById('pops').innerText;
+    const b = i.run.lastEvent.bounces;
+    return b.length === 1 && b[0].x === 3 && b[0].y === 4 && pops.includes('Echo off the stone!');
+  }));
+  check('echo ring adds trauma (the feedback tier fired)', await page.evaluate(() => window.__carillon.feel().trauma > 0));
+  await shot(page, 'echo-tower8-1280x720.png');
+
+  // Harmony, Tower 11: Clara waits for D+E. Play the solver path
+  // until the first chord note lands, then finish the tune.
+  await page.goto(`http://127.0.0.1:${port}/?tower=11&unlock=1`, { waitUntil: 'commit', timeout: 90000 });
+  await page.waitForFunction(() => window.__carillon && window.__carillon.state.phase === 'playing', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__carillon.info().levelId === 11, null, { timeout: 15000 });
+  const sol11 = await page.evaluate(() => window.__carillon.solution(11));
+  let partialAt = -1;
+  for (let idx = 0; idx < sol11.path.length; idx++) {
+    await page.evaluate((bell) => window.__carillon.ring(bell), sol11.path[idx].bell);
+    const hasPartial = await page.evaluate(() => !!window.__carillon.info().run.lastEvent.chordPartial);
+    if (hasPartial) { partialAt = idx; break; }
+    await page.waitForFunction((t) => window.__carillon.info().turn === t, idx + 1, { timeout: 15000 });
+  }
+  check('a chord note lands as visible progress (pop + partial pip)', await page.evaluate(() => {
+    const i = window.__carillon.info();
+    const cp = i.run.lastEvent.chordPartial;
+    const pops = document.getElementById('pops').innerText;
+    const pip = document.querySelector('.listener-pip[data-listener="n"]');
+    return cp && cp.listener === 'n' && cp.heard.length === 1 &&
+      pops.includes('heard') && pops.includes('to go') &&
+      pip && pip.classList.contains('partial') && pip.textContent.includes('D+E') &&
+      i.listeners.find((l) => l.id === 'n').done === false;
+  }));
+  await shot(page, 'chord-partial-1280x720.png');
+  for (let idx = partialAt + 1; idx < sol11.path.length; idx++) {
+    await page.evaluate((bell) => window.__carillon.ring(bell), sol11.path[idx].bell);
+    await page.waitForFunction((t) => window.__carillon.info().turn === t, idx + 1, { timeout: 15000 });
+  }
+  await page.waitForFunction(() => window.__carillon.state.phase === 'complete', null, { timeout: 15000 });
+  check('the chord completes and Tower 11 clears at par 15 (score 5350)', await page.evaluate(() => {
+    const i = window.__carillon.info();
+    return i.turn === 15 && i.score === 5350 && i.listeners.find((l) => l.id === 'n').done === true;
+  }));
+
+  // Wind gauge, Tower 3: the low C bends the gust; the gauge counts it.
+  await page.goto(`http://127.0.0.1:${port}/?tower=3&unlock=1`, { waitUntil: 'commit', timeout: 90000 });
+  await page.waitForFunction(() => window.__carillon && window.__carillon.state.phase === 'playing', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__carillon.info().levelId === 3, null, { timeout: 15000 });
+  check('wind gauge starts empty (0 of 1 gusts bent)', await page.evaluate(() => {
+    const i = window.__carillon.info();
+    const vane = document.getElementById('hud-wind-vane').textContent;
+    const fill = document.getElementById('hud-wind-gauge-fill').style.width;
+    return i.run.gusts.total === 1 && i.run.gusts.bent === 0 && vane.includes('gusts 0/1') && fill === '0%';
+  }));
+  await page.evaluate(() => window.__carillon.ring('c1'));
+  await page.waitForFunction(() => window.__carillon.info().turn === 1, null, { timeout: 15000 });
+  check('wind gauge counts the bent gust (1 of 1, bar full)', await page.evaluate(() => {
+    const i = window.__carillon.info();
+    const vane = document.getElementById('hud-wind-vane').textContent;
+    const fill = document.getElementById('hud-wind-gauge-fill').style.width;
+    return i.run.gusts.bent === 1 && vane.includes('gusts 1/1') && fill === '100%';
+  }));
+
+  // Stale-state fixes (M3 findings): a restart clears the toast
+  // and the pooled particles at once.
+  await page.goto(`http://127.0.0.1:${port}/?tower=1&unlock=1`, { waitUntil: 'commit', timeout: 90000 });
+  await page.waitForFunction(() => window.__carillon && window.__carillon.state.phase === 'playing', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__carillon.info().levelId === 1, null, { timeout: 15000 });
+  await page.evaluate(() => window.__carillon.ring('e1')); // wrong note: Marta swallows the E wave
+  await page.waitForFunction(() => window.__carillon.info().turn === 1, null, { timeout: 15000 });
+  check('wrong-note ring leaves a toast and live particles', await page.evaluate(() => {
+    const toast = document.getElementById('hud-toast');
+    return !toast.classList.contains('hidden') && toast.textContent.includes('Marta wanted C') &&
+      window.__carillon.feel().particles > 0;
+  }));
+  await page.keyboard.press('r');
+  await page.waitForFunction(() => window.__carillon.info().turn === 0, null, { timeout: 15000 });
+  check('restart clears the stale toast and the pooled particles', await page.evaluate(() =>
+    document.getElementById('hud-toast').classList.contains('hidden') &&
+    window.__carillon.feel().particles === 0));
 
   console.log(`\nrender-check: ${passed} passed, ${failed} failed; ${errors.length} console/page errors`);
   if (errors.length) console.error(errors.join('\n'));

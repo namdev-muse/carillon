@@ -1,4 +1,4 @@
-// Carillon v0.3.0 — bot harness (anti-slop gates).
+// Carillon v0.4.0 — bot harness (anti-slop gates).
 // Run: node tests/bot.js
 //
 // Gates:
@@ -18,6 +18,15 @@
 //    wind level (3, 5, 7, 9, 10, 12), where a gust bend is the
 //    only route to at least one listener, and still clears the
 //    calm levels (1, 2, 4, 6, 8, 11).
+//  - Harmony-blind bot (M4: the solver with chord requirements
+//    disabled, replayed through the real act()) fails the chord
+//    towers (11, 12) — a chord listener needs both notes, and
+//    one note is never enough — and still clears the single-note
+//    towers (1–10).
+//  - Echo-blind bot (M4: the solver on a clone with echo disabled)
+//    fails the echo towers (8, 10), where a listener stands
+//    behind a bell and only the wall's echo can reach them, and
+//    still clears the non-echo towers (1–7, 9, 11, 12).
 import { LEVELS, startRun, act, solve, mulberry32 } from '../physics.js';
 
 let failed = 0;
@@ -126,6 +135,36 @@ for (const level of LEVELS) {
   } else {
     check(`L${level.id}: wind-blind bot clears the calm level`,
       blind !== null && blind.turns <= level.budget, blind ? `wind-blind=${blind.turns}` : 'null');
+  }
+
+  // Harmony-blind (M4): the solver with chord requirements
+  // disabled. Its path is replayed through the real act(), where
+  // a chord listener refuses a single note. Chord towers fail;
+  // single-note towers clear at par.
+  const CHORD_LEVELS = new Set([11, 12]);
+  const hBlind = solve(level, { ignoreChord: true });
+  if (CHORD_LEVELS.has(level.id)) {
+    const run = startRun(level.id);
+    if (hBlind) for (const a of hBlind.path) act(run, a);
+    while (run.phase === 'playing') act(run, { type: 'wait' });
+    check(`L${level.id}: harmony-blind bot fails (a chord needs both notes)`,
+      run.phase === 'lost', `phase=${run.phase} fail=${run.failReason} turn=${run.turn} (blind path=${hBlind ? hBlind.turns : 'null'})`);
+  } else {
+    check(`L${level.id}: harmony-blind bot clears the single-note level`,
+      hBlind !== null && hBlind.turns === level.par, hBlind ? `harmony-blind=${hBlind.turns}` : 'null');
+  }
+
+  // Echo-blind (M4): the solver on a clone with echo disabled.
+  // Echo towers hold a listener behind a bell, reachable only by
+  // the wall's echo; non-echo towers clear at par.
+  const ECHO_LEVELS = new Set([8, 10]);
+  const eBlind = solve({ ...level, echo: false });
+  if (ECHO_LEVELS.has(level.id)) {
+    check(`L${level.id}: echo-blind bot fails (only the echo reaches the listener behind the bell)`,
+      eBlind === null || eBlind.turns > level.budget, eBlind ? `echo-blind=${eBlind.turns}` : 'no echo-blind solution');
+  } else {
+    check(`L${level.id}: echo-blind bot clears the non-echo level`,
+      eBlind !== null && eBlind.turns === level.par, eBlind ? `echo-blind=${eBlind.turns}` : 'null');
   }
 }
 
