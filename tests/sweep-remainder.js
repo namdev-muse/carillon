@@ -1,4 +1,4 @@
-// Carillon v0.2.0 — size-sweep remainder: the three shots the full
+// Carillon v0.3.0 — size-sweep remainder: the three shots the full
 // screenshots.js sweep had not yet captured when it was stopped by
 // swiftshader capture contention (gameover-late, 2560x1080, 1080x2340).
 // Run: node tests/sweep-remainder.js

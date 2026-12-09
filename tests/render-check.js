@@ -1,4 +1,4 @@
-// Carillon v0.2.0 — headless browser render check.
+// Carillon v0.3.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless
 // browser, and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (the demo square replays
@@ -23,6 +23,12 @@
 //   - music starts after Play and gains voices as listeners are
 //     satisfied; the feedback audit: ring / satisfied / denied /
 //     late / clear / fail each fire their bundle
+//   - M3 feel & juice: a wrong-note ring names the listener it was
+//     swallowed by (pop + toast + dissonant tone + listener shake);
+//     a wave that reaches nobody says so; the HUD score runs live
+//     (300 per listener heard); hovering a brass button lights its
+//     3D bell and hovering a bell lights its button; a listener one
+//     turn from their deadline warns once, by name
 //   - accessibility toggles (shake/flash/music/text/contrast)
 //     apply and persist
 //   - zero console errors and zero page errors
@@ -224,7 +230,7 @@ try {
   check('menu shows the version, no engine text', await page.evaluate(() => {
     const v = document.querySelector('#menu-version').textContent;
     const body = document.body.innerText;
-    return v.includes('v0.2.0') && !body.includes('Three.js') && !body.includes('0.160.0');
+    return v.includes('v0.3.0') && !body.includes('Three.js') && !body.includes('0.160.0');
   }));
   check('menu lists 12 towers in the tower select', await page.evaluate(() => {
     document.querySelector('#btn-levels').click();
@@ -325,11 +331,51 @@ try {
   await page.waitForFunction(() => window.__carillon.state.phase === 'playing', null, { timeout: 5000 });
   check('Enter resumes the tune', await page.evaluate(() => window.__carillon.state.phase === 'playing'));
 
+  // --- M3: wrong note, nobody heard, hover link -----------------------------
+  await page.keyboard.press('r');
+  await page.waitForFunction(() => window.__carillon.info().turn === 0, null, { timeout: 15000 });
+  // Ring E first: Marta stands in the way, wants C — the wave is
+  // swallowed and the ring must say so (pop + toast + shake).
+  await page.evaluate(() => window.__carillon.ring('e1'));
+  await page.waitForFunction(() => window.__carillon.info().turn === 1, null, { timeout: 15000 });
+  check('wrong-note ring names the listener it was swallowed by', await page.evaluate(() => {
+    const i = window.__carillon.info();
+    const toast = document.getElementById('hud-toast').textContent;
+    const pops = document.getElementById('pops').innerText;
+    return i.listeners.find((l) => l.id === 'a').done === false &&
+      i.run.lastEvent.reached.includes('a') && i.run.lastEvent.satisfied.length === 0 &&
+      toast.includes('Marta wanted C') && pops.includes('Wrong note!');
+  }));
+  check('wrong-note ring adds trauma (the feedback tier fired)', await page.evaluate(() => window.__carillon.feel().trauma > 0));
+  // Ring F on row 1: no listener in the path — the wave must say
+  // it faded unheard.
+  await page.evaluate(() => window.__carillon.ring('f1'));
+  await page.waitForFunction(() => window.__carillon.info().turn === 2, null, { timeout: 15000 });
+  check('a wave that reaches nobody says so', await page.evaluate(() => {
+    const i = window.__carillon.info();
+    const toast = document.getElementById('hud-toast').textContent;
+    return i.run.lastEvent.reached.length === 0 && toast.includes('no listener heard it');
+  }));
+  // Hover link, both directions: button -> bell, bell -> button.
+  await page.hover('.bell-btn[data-bell="c1"]');
+  check('hovering a brass button lights its 3D bell', await page.evaluate(() =>
+    window.__carillon.feel().hover === 'c1' &&
+    document.querySelector('.bell-btn[data-bell="c1"]').classList.contains('hover')));
+  const posG1 = await page.evaluate(() => window.__carillon.bellScreen('g1'));
+  await page.mouse.move(posG1.x, posG1.y);
+  await page.waitForFunction(() => window.__carillon.feel().hover === 'g1', null, { timeout: 15000 });
+  check('hovering a 3D bell lights its brass button', await page.evaluate(() =>
+    document.querySelector('.bell-btn[data-bell="g1"]').classList.contains('hover')));
+  await page.keyboard.press('r');
+  await page.waitForFunction(() => window.__carillon.info().turn === 0, null, { timeout: 15000 });
+
   // --- music lifts as listeners are satisfied -------------------------------
   check('music is playing after Play', await page.evaluate(() => window.__carillon.audio().music === true));
   await page.evaluate(() => window.__carillon.ring('c1'));
   await page.waitForFunction(() => window.__carillon.info().turn === 1, null, { timeout: 15000 });
   check('music gains a voice once a listener is satisfied', await page.evaluate(() => window.__carillon.audio().voices === 2));
+  check('HUD score runs live (300 per listener heard)', await page.evaluate(() =>
+    document.getElementById('hud-score').textContent.includes('Score 300')));
 
   // --- a late loss names itself ----------------------------------------------
   // Waste rings on decoys: d2, f1, a1 — Tomas/Anya's deadline (3) passes.
@@ -351,6 +397,16 @@ try {
   await page.click('#btn-retry');
   await page.waitForFunction(() => window.__carillon.info().turn === 0, null, { timeout: 15000 });
   check('Try Again restarts after a loss', await page.evaluate(() => window.__carillon.info().turn === 0));
+
+  // --- M3: a listener one turn from their deadline warns by name ------------
+  await page.evaluate(() => window.__carillon.wait());
+  await page.waitForFunction(() => window.__carillon.info().turn === 1, null, { timeout: 15000 });
+  check('a listener one turn from their deadline warns by name', await page.evaluate(() => {
+    const toast = document.getElementById('hud-toast').textContent;
+    return toast.includes('Marta must hear C by turn 2') && toast.includes('one turn left');
+  }));
+  await page.keyboard.press('r');
+  await page.waitForFunction(() => window.__carillon.info().turn === 0, null, { timeout: 15000 });
 
   // --- accessibility toggles --------------------------------------------------
   await page.keyboard.press('p');
