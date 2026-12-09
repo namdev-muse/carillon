@@ -1,4 +1,4 @@
-/* Carillon v0.5.0 — the ringer's ledger.
+/* Carillon v0.5.1 — the ringer's ledger.
    Dusk blue, brass gold, stone grey, lantern amber, snow white.
    Nothing here could be pasted into another game unchanged: the
    panels are ledger paper, the buttons are brass bells, the title
@@ -226,21 +226,13 @@ body.reduce-flashing .hit-flash { display: none; }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .panel-menu { text-align: center; width: min(680px, 94vw); }
-/* M5: the menu eases in piece by piece — rule, title, subtitle,
-   tagline, actions — instead of landing all at once. */
-.panel-menu .title-rule, .panel-menu h1, .panel-menu .title-sub,
-.panel-menu .tagline, .panel-menu .menu-actions {
-  animation: menu-rise 500ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
-}
-.panel-menu .title-rule { animation-delay: 40ms; }
-.panel-menu h1 { animation-delay: 90ms; }
-.panel-menu .title-sub { animation-delay: 160ms; }
-.panel-menu .tagline { animation-delay: 220ms; }
-.panel-menu .menu-actions { animation-delay: 300ms; }
-@keyframes menu-rise {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+/* M5 fix (post-playtest): the staggered menu-rise entrance is
+   REMOVED. The live playtest found the title/tagline blank after
+   a browser reload — the staggered opacity animation was the only
+   menu change since the verified M4 menu, so the menu goes back
+   to the known-good behaviour (panel pop-in only, elements
+   visible by default). The bell sway stays: transform-only, it
+   cannot blank anything. */
 .title-rule { display: flex; align-items: center; gap: 14px; margin: 0 0 6px; }
 .title-rule span:first-child, .title-rule span:last-child {
   flex: 1; height: 2px; background: linear-gradient(90deg, transparent, var(--brass-dark));

@@ -1,4 +1,4 @@
-// Carillon v0.4.0 — pure simulation core (no DOM, no Three.js, no Canvas).
+// Carillon v0.5.1 — pure simulation core (no DOM, no Three.js, no Canvas).
 //
 // A 3D bell-ringing wave puzzle: an alpine belltower over a village
 // square at dusk. The ONE mechanic: ring the bell — one discrete tap
@@ -74,7 +74,7 @@
 // reading the square is the skill. The gate outranks the sketch
 // (Harborlight M1 lesson).
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.5.1';
 
 export const NOTES = ['C', 'D', 'E', 'F', 'G', 'A'];
 export const NOTE_NAMES = {
@@ -544,17 +544,24 @@ export const LEVELS = [
       { id: 'b0_1', note: 'C', x: 0, y: 1, facing: 'E' },
     ],
     listeners: [
-      { id: 'a', name: 'Marta', note: 'C', x: 4, y: 1, deadline: 1, chord: null },
-      { id: 'b', name: 'Petra', note: 'D', x: 4, y: 2, deadline: 2, chord: null },
-      { id: 'c', name: 'Lena', note: 'E', x: 4, y: 3, deadline: 3, chord: null },
-      { id: 'd', name: 'Tomas', note: 'E', x: 5, y: 1, deadline: 4, chord: null },
-      { id: 'e', name: 'Josef', note: 'F', x: 5, y: 2, deadline: 5, chord: null },
-      { id: 'f', name: 'Oskar', note: 'G', x: 5, y: 3, deadline: 6, chord: null },
-      { id: 'g', name: 'Hilda', note: 'F', x: 4, y: 5, deadline: 7, chord: null },
-      { id: 'h', name: 'Anya', note: 'G', x: 6, y: 1, deadline: 8, chord: null },
-      { id: 'i', name: 'Bram', note: 'A', x: 6, y: 2, deadline: 9, chord: null },
-      { id: 'j', name: 'Stefan', note: 'E', x: 0, y: 4, deadline: 10, chord: null },
-      { id: 'k', name: 'Greta', note: 'C', x: 6, y: 3, deadline: 11, chord: null },
+      // v0.5.1: deadlines shifted +1 (were 1..11). The M5 live
+      // playtest found the strict 1..11 sequence unplayable blind:
+      // Marta's deadline of 1 meant the very first ring had to be
+      // exactly right, with no learning possible before the run
+      // failed. One turn of slack at the start gives one learning
+      // ring; the sequence stays strict after that, par stays 11,
+      // budget stays 14 (par+3), and the echo mechanic is untouched.
+      { id: 'a', name: 'Marta', note: 'C', x: 4, y: 1, deadline: 2, chord: null },
+      { id: 'b', name: 'Petra', note: 'D', x: 4, y: 2, deadline: 3, chord: null },
+      { id: 'c', name: 'Lena', note: 'E', x: 4, y: 3, deadline: 4, chord: null },
+      { id: 'd', name: 'Tomas', note: 'E', x: 5, y: 1, deadline: 5, chord: null },
+      { id: 'e', name: 'Josef', note: 'F', x: 5, y: 2, deadline: 6, chord: null },
+      { id: 'f', name: 'Oskar', note: 'G', x: 5, y: 3, deadline: 7, chord: null },
+      { id: 'g', name: 'Hilda', note: 'F', x: 4, y: 5, deadline: 8, chord: null },
+      { id: 'h', name: 'Anya', note: 'G', x: 6, y: 1, deadline: 9, chord: null },
+      { id: 'i', name: 'Bram', note: 'A', x: 6, y: 2, deadline: 10, chord: null },
+      { id: 'j', name: 'Stefan', note: 'E', x: 0, y: 4, deadline: 11, chord: null },
+      { id: 'k', name: 'Greta', note: 'C', x: 6, y: 3, deadline: 12, chord: null },
     ],
     budget: 14, par: 11,
   },
