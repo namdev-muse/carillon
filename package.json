@@ -1,0 +1,21 @@
+{
+  "description": "Carillon \u2014 a 3D bell-ringing wave puzzle. Ring the tower bells so their sound reaches every listener in the square before the tune ends \u2014 while the wind bends the waves.",
+  "devDependencies": {
+    "playwright-core": "^1.49.0"
+  },
+  "license": "MIT",
+  "name": "carillon",
+  "private": true,
+  "scripts": {
+    "bot": "node tests/bot.js",
+    "render-check": "node tests/render-check.js",
+    "screenshots": "node tests/screenshots.js",
+    "serve": "python3 -m http.server 8962",
+    "smoke": "node tests/smoke.js",
+    "tail-check": "node tests/tail-check.js",
+    "test": "node tests/smoke.js && node tests/bot.js",
+    "sweep-remainder": "node tests/sweep-remainder.js"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

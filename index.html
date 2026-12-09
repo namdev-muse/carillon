@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Carillon — Bell-Ringing Wave Puzzle</title>
+<meta name="description" content="Carillon: a 3D bell-ringing wave puzzle. Ring the tower bells so their sound reaches every listener in the square before the tune ends — while the wind bends the waves.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="game-container"></div>
+<div id="vignette" class="vignette" aria-hidden="true"></div>
+<div id="hit-flash" class="hit-flash" aria-hidden="true"></div>
+
+<!-- HUD: the turns gauge is the biggest number on screen -->
+<div id="hud" class="hidden">
+  <div class="hud-left">
+    <span id="hud-level">Tower 1 — First Bell</span>
+    <span id="hud-time">Time 0:00</span>
+    <span id="hud-score">Score 0</span>
+    <span id="hud-actions" class="hud-actions">Rings 0 · par 4</span>
+  </div>
+  <div class="hud-mid">
+    <span id="hud-turns" class="hud-turns" title="Turns remaining">TURNS 7</span>
+    <span id="hud-turns-bar" class="hud-turns-bar" aria-hidden="true"><span id="hud-turns-fill"></span></span>
+    <span id="hud-listeners" class="hud-listeners" title="Listeners — note and deadline per villager"><span class="hud-listeners-label">LISTENERS</span><span id="hud-listeners-pips"></span></span>
+    <span id="hud-wind" class="hud-wind" title="Wind — direction and strength"><span class="hud-wind-label">WIND</span><span id="hud-wind-vane">—</span></span>
+  </div>
+  <div class="hud-right">
+    <span id="bell-buttons" class="bell-buttons" role="group" aria-label="Tower bells"></span>
+    <button id="chip-wind" class="chip" type="button" aria-label="Wind and echoes">WIND &amp; ECHOES ?</button>
+    <button id="chip-harmony" class="chip" type="button" aria-label="Harmony">HARMONY ?</button>
+    <button id="btn-mute-hud" class="icon-btn" type="button" aria-label="Toggle sound">Sound: On</button>
+    <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game">Pause</button>
+  </div>
+  <p id="hud-hint" class="hud-hint"></p>
+  <p id="hud-cursor" class="hud-cursor" aria-hidden="true"></p>
+  <p id="hud-flow" class="hud-flow">Click a bell — or its brass button — to ring it. One ring per turn. Space waits.</p>
+</div>
+<div id="hud-toast" class="hud-toast hidden" aria-hidden="true"></div>
+<div id="pops" class="pops" aria-hidden="true"></div>
+<div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+
+<!-- Main menu over the live animated square -->
+<div id="menu" class="overlay">
+  <div class="panel panel-menu">
+    <p class="title-rule" aria-hidden="true"><span></span><span class="title-bell">&#9835;</span><span></span></p>
+    <h1>CARILLON</h1>
+    <p class="title-sub" aria-hidden="true">— ring · bend · be heard —</p>
+    <p class="tagline">An alpine village square at dusk, a tower full of brass bells, and listeners waiting for their note. Ring the bells so the sound reaches every villager before the tune ends — while the wind bends the waves across the square.</p>
+    <p id="webgl-error" class="webgl-error hidden">3D graphics couldn't start in this browser — Carillon needs WebGL. Try a recent Chrome, Edge or Firefox on a device with graphics support.</p>
+    <div class="menu-actions">
+      <button id="btn-play" class="btn primary" type="button">Play</button>
+      <button id="btn-levels" class="btn" type="button">Towers</button>
+      <button id="btn-howto" class="btn" type="button">How to Play</button>
+      <button id="btn-settings" class="btn" type="button">Settings</button>
+      <button id="btn-mute-menu" class="btn small" type="button">Sound: On</button>
+      <p id="menu-best" class="menu-best"></p>
+      <p id="menu-version" class="menu-version">Carillon v0.1.0</p>
+    </div>
+  </div>
+</div>
+
+<!-- Tower select -->
+<div id="levels" class="overlay hidden">
+  <div class="panel">
+    <h2>Towers</h2>
+    <div id="level-grid" class="track-select" aria-label="All towers"></div>
+    <p id="levels-hint" class="set-hint"></p>
+    <button id="btn-levels-back" class="btn primary" type="button">Back to Menu</button>
+  </div>
+</div>
+
+<!-- How to play -->
+<div id="howto" class="overlay hidden">
+  <div class="panel">
+    <h2>How to Play</h2>
+    <ul class="howto-list">
+      <li><strong>One ring per turn.</strong> Click a bell — or its brass button, or press its number key — and its sound wave travels across the square in the direction the bell faces. Each bell can ring only once per tune: the clapper needs resetting. <strong>Space</strong> waits a turn.</li>
+      <li><strong>Reach every listener</strong> — each villager waits for one note, by their deadline — inside the turn budget. A wave stops at the first villager it reaches: the right note satisfies them, the wrong note is swallowed and the wave ends. A satisfied villager joins the square, so later waves pass through where they stood — the villager in front must hear their note before the wave behind them can get through.</li>
+      <li><strong>The wind bends the waves.</strong> A wave that crosses a gust cell turns to follow the wind. Read the wind vane before you ring.</li>
+      <li>Denied rings cost nothing and always name the reason. There is <strong>no suggested bell</strong>: reading the square is the skill.</li>
+      <li>Score: 1000 for clearing, 300 per listener, 50 per turn spare. Best score and rank (S within 1 ring of par · A within 4 · B any other clear) are saved per tower; clearing unlocks the next. Restart is instant with fresh bells — failure is cheap.</li>
+      <li><strong>Wind &amp; Echoes</strong> and <strong>Harmony</strong> are locked for now — their rules are written, and their slots will open in later towers.</li>
+    </ul>
+    <h3>Controls</h3>
+    <ul class="howto-list">
+      <li>Click a bell or its brass button: ring it &middot; 1–9, 0: ring a bell &middot; Space: wait &middot; R: restart tower &middot; P: pause &middot; M: mute &middot; Esc closes a panel</li>
+    </ul>
+    <button id="btn-howto-close" class="btn primary" type="button">Got it</button>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="settings" class="overlay hidden">
+  <div class="panel">
+    <h2>Settings</h2>
+    <label class="slider-row">Volume
+      <input id="volume-range" type="range" min="0" max="100" value="80" aria-label="Volume">
+      <span id="volume-value">80%</span>
+    </label>
+    <label class="slider-row">Screen shake
+      <input id="shake-range" type="range" min="0" max="100" value="100" aria-label="Screen shake strength">
+      <span id="shake-value">100%</span>
+    </label>
+    <label class="toggle-row">Music
+      <input id="music-toggle" type="checkbox" checked aria-label="Music on or off">
+    </label>
+    <label class="toggle-row">Sound effects
+      <input id="sfx-toggle" type="checkbox" checked aria-label="Sound effects on or off">
+    </label>
+    <label class="toggle-row">Reduce flashing
+      <input id="reduce-flashing" type="checkbox" aria-label="Reduce flashing — no bright flashes">
+    </label>
+    <label class="slider-row">Text size
+      <select id="text-size-select" aria-label="Text size">
+        <option value="normal">Normal</option>
+        <option value="large">Large</option>
+        <option value="xlarge">Extra large</option>
+      </select>
+    </label>
+    <label class="toggle-row">High contrast
+      <input id="high-contrast-toggle" type="checkbox" aria-label="High contrast — brighter text and panels">
+    </label>
+    <p id="perf-readout" class="perf-line">Performance: — fps</p>
+    <button id="btn-settings-close" class="btn primary" type="button">Back to Menu</button>
+  </div>
+</div>
+
+<!-- Tower complete -->
+<div id="complete" class="overlay hidden">
+  <div class="panel">
+    <h2 id="complete-title">The Tune Is Heard</h2>
+    <p id="complete-score" class="big-score">Score 0</p>
+    <p id="complete-parts"></p>
+    <p id="complete-detail"></p>
+    <p id="complete-rank" class="complete-best"></p>
+    <button id="btn-next" class="btn primary" type="button">Next Tower</button>
+    <button id="btn-replay" class="btn" type="button">Ring It Again</button>
+    <button id="btn-menu-complete" class="btn" type="button">Main Menu</button>
+  </div>
+</div>
+
+<!-- Tower failed -->
+<div id="gameover" class="overlay hidden">
+  <div class="panel">
+    <h2 id="gameover-title">The Tune Fades</h2>
+    <p id="gameover-detail"></p>
+    <button id="btn-retry" class="btn primary" type="button">Try Again</button>
+    <button id="btn-menu-gameover" class="btn" type="button">Main Menu</button>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="overlay hidden">
+  <div class="panel">
+    <h2>Paused</h2>
+    <button id="btn-resume" class="btn primary" type="button">Resume</button>
+    <button id="btn-restart" class="btn" type="button">Restart Tower</button>
+    <button id="btn-quit" class="btn" type="button">Quit to Menu</button>
+    <button id="btn-mute-pause" class="btn small" type="button">Sound: On</button>
+  </div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
