@@ -1,5 +1,32 @@
 # Carillon — DEVLOG
 
+## v0.3.0 — M3 feel & juice (2026-12-09)
+
+Every event now fires its full feedback bundle within ~100ms, and no event is silent anymore. The highest-value fixes from the M1/M2 playtests land here: wrong rings read, waves read, the score runs live, buttons and bells are one instrument, and deadlines explain themselves at the moment they matter.
+
+**What shipped**
+
+- **Wrong-note readability** — a ring that reaches a listener who wanted another note used to look like nothing happened. Now the listener shakes their head, a rose burst marks the swallowed wave, a "Wrong note!" pop lands on them, the toast names them ("Marta wanted C — the E wave was swallowed"), and a dissonant minor-second tone sounds. Trauma 0.18, no hit-stop.
+- **Wave legibility** — the travelling arc is thicker (tube 0.09 → 0.14), carries a bright pulsing head at the front, and leaves brighter, longer-lived trail discs. Gust bends are marked where the wave turns: a cool burst plus a "Wind bends the wave" pop, on top of the existing whoosh.
+- **Live score** — the HUD score was 0 until the tune ended. It now runs live at 300 per listener heard (the clear + spare bonuses still land only on a win), with a "+300" pop on every satisfied listener and a one-time pop animation on the board pip that flips.
+- **Button↔bell hover link** — hovering a brass button grows its bell's note plaque and brightens its facing arrow; hovering a bell on the canvas lights its button. One shared hover state, both directions, keyboard focus included.
+- **Deadline explanation** — the first time a listener is one turn from their deadline, a toast names them and their deadline ("Marta must hear C by turn 2 — one turn left!") plus a "by turn 2!" pop on the villager, once per listener per tune. A one-turn-left budget warning fires the same way. Listener pips carry a full "waits for X, by turn N" tooltip. Nothing here is an oracle: it names the listener and the deadline, never the bell to ring.
+- **Hint contrast** — the hint and flow lines washed out over the white foreground rooftops; both now sit on a dark ledger backing.
+- **Feedback tiers, completed** — ring (small: tone + swing + note pop + wave + trauma 0.16), satisfied (medium: burst + "Heard! +300" + tone + trauma 0.30 + 0.05s hit-stop + flash), denied per reason (small: named toast + pop + button shake + trauma 0.08, still costs no turn), missed wave (small: soft falling tone + toast + pop + trauma 0.06), late/clear/fail as before (clear 0.55 + 0.12s hit-stop + flash; fail 0.40). Chord and echo tiers stay locked for M4 — their sim rules exist, no level uses them yet.
+- **Music lift, verified** — the generative pad + pentatonic arpeggio already gained a voice per satisfied listener (M1); the render check now asserts voices 1 → 2 after the first satisfy, and the satisfied bell tone doubles as the lift flourish.
+
+**Tests**
+
+- `npm test`: smoke **235/235** + bot all gates (unchanged sim — M3 is shell-only).
+- `node tests/render-check.js`: **33/33** (26 carried + 7 new M3 checks: wrong-note naming, wrong-note trauma, nobody-heard, button→bell hover, bell→button hover, live score 300, deadline warning by name), 0 console/page errors.
+- `node tests/tail-check.js`: **12/12**, 0 errors.
+
+**Design decisions worth recording**
+
+- *Wrong rings are the teaching moment.* In the M1/M2 playtests the most confusing second in the game was ringing E first on Tower 1 and watching the wave die at Marta with no explanation. The fix names the listener and the note they wanted — the player learns the ordering rule from the failure itself, which is exactly the itch.io "learn by rehearsal" pattern.
+- *The deadline warning is state, not an oracle.* It fires from the listener's own deadline and the current turn — the same information the board already shows — just surfaced at the moment it becomes urgent. It never names a bell.
+- *Hover is one state, not two.* The button row and the 3D tower share `state.hoverBellId`; either side sets it, the animate loop mirrors it to the other side. That keeps the two directions from ever disagreeing.
+
 ## v0.2.0 — M2 level craft (2026-12-09)
 
 Twelve towers now stand in the square. M2 adds nine hand-crafted towers (pars 7–15, solver-certified, strictly increasing from Tower 3 on), each with its own layout, wind profile, wall placement, and par — no bigger-numbers scaling, new shapes instead.
