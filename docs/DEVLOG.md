@@ -1,5 +1,9 @@
 # Carillon — DEVLOG
 
+## v0.5.1 — post-playtest fixes (2026-12-09)
+
+The M5 live playtest (Tower 1 cleared at par+1, Rank S 2300; Tower 8 not cleared) returned NO-GO on two findings. **Menu title blank on reload** — after a browser reload the title/tagline never appeared (in the DOM, opacity stuck at 0); the staggered entrance was the only menu change since the verified M4 menu, so it is removed and the menu is back to panel pop-in only. A headless probe could not reproduce the blanking (opacity 1 after reload there), but the live observation stands and the revert returns to known-good behaviour. **Tower 8 unplayable blind** — deadlines 1..11 in strict order meant the first ring had to be exactly right; shifted +1 (2..12, budget 14, par 11 unchanged) for one learning ring. The stale-toast-after-R report also did not reproduce in the probe (toast empty + hidden right after R); no change. Smoke 256/256 + bot all gates after the shift; render-check 44/44, 0 console/page errors, re-run after the shift.
+
 ## v0.5.0 — M5 graphics & menu max-out (2026-12-09)
 
 The PEAK pass: the square finally looks like the dusk village it is, and the menu is a showpiece instead of a panel.
@@ -16,8 +20,8 @@ The PEAK pass: the square finally looks like the dusk village it is, and the men
 
 **Tests**
 
-- `npm test`: smoke **256/256** + bot all gates (to be re-run after the M5 edits; update this line with the run's numbers).
-- `node tests/render-check.js`: **45 checks** (42 carried + 3 new M5: R restarts from the complete screen, a satisfied listener lights a lantern, restart clears the toast text), 0 console/page errors.
+- `npm test`: smoke **256/256** + bot all gates.
+- `node tests/render-check.js`: **44/44** (42 carried + 2 new M5 checks: R restarts from the complete screen, a satisfied listener lights a lantern; the stale-toast check now also asserts the toast *text* is cleared from the DOM), 0 console/page errors. Re-run after the v0.5.1 patch (menu stagger removed, Tower 8 deadlines +1): still **44/44**, 0 errors.
 - `node tests/tail-check.js`: **12/12**, 0 errors.
 
 ## v0.4.0 — M4 depth systems (2026-12-09)
