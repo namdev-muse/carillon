@@ -1,5 +1,22 @@
 # Carillon — DEVLOG
 
+## v0.2.0 — M2 level craft (2026-12-09)
+
+Twelve towers now stand in the square. M2 adds nine hand-crafted towers (pars 7–15, solver-certified, strictly increasing from Tower 3 on), each with its own layout, wind profile, wall placement, and par — no bigger-numbers scaling, new shapes instead.
+
+**What shipped**
+
+- **Nine new towers** — The Market Square (two lanes + a single, interleaved deadlines), The South Wind (Rosa hears only the gust-bent wave), The Colonnade (roof bells sing straight down a column lane; a wall at (3,1) blocks the low bells), The North Wind (the gust lifts the low A up from the valley), The Garden Wall (three lanes + a pair; walls as M4 echo seeds), The East Wind (the wave climbs the west wall, then bends east), The Walled Song (wind + wall: Ingrid's corner is gust-only), The Long Evening (four lanes, one long tune — pure ordering), The Full Carillon (wind-lane + two lanes + a walled single reached only by a roof bell that must pass three already-satisfied listeners + a four-voice lane).
+- **One bell per listener, asserted.** A new permanent smoke check traces every bell's wave with all listeners satisfied and proves each listener is reachable by exactly one bell and each correct bell matches exactly one listener (decoys match none). The probe caught real design slips during the build — W-facing decoys placed on the third listener's cell, E-bells at x=6 whose first step leaves the board, decoys whose first step is a wall, and a wind bell that could also reach the four-voice lane's first listener — all fixed in the levels, never by weakening the check.
+- **Bot gates green on all 12** — decision bot clears every tower at par (4–15); no-input / ring-nearest / ring-loudest lose everywhere; random-act 0/500 on every tower; wind-blind fails the six wind towers (3, 5, 7, 9, 10, 12) and clears the six calm ones. Slowest solver time: ~3ms per tower.
+- **No game-code changes needed** — `game.js` builds every tower from `LEVELS` (grid, bells, listeners, wind, walls), so the nine new towers render and play with zero shell changes. Render-check 26/26, tail-check 12/12, zero console/page errors.
+
+**Design decisions worth recording**
+
+- *Lanes are the level grammar.* A lane is one row: three bells facing east, three listeners behind a one-cell gap, notes distinct within the lane. Chains force order through the join-the-square rule; deadlines interleave lanes into one global order. Wind lanes put the first listener in the gap column, reachable only by a gust bend; wall lanes block the straight bells so a roof (column) bell is the only route; the finale's walled single is reached by a roof bell whose wave must pass three already-satisfied listeners. Every variant is the same grammar, recombined — which is why the solver stays at ~3ms and the uniqueness check holds.
+- *Decoys are load-bearing.* Every level lists 12–19 decoys first, so list-order greedy opens on them and the tight deadlines (deadline = intended turn) end the tune before the right bell is ever rung. A decoy must waste a turn: first step open, note mismatching every listener in its path — a blocked bell is a free skip, not a decoy.
+- *The M1 subagent failed before writing anything* (token cap, no files changed) — the M2 run implemented the levels directly, with a scratch probe (`/tmp/m2-probe.mjs`) as the design loop: write, probe, fix, re-probe until green, then fold the probe's checks into `tests/smoke.js` permanently.
+
 ## v0.1.0 — M1 core (2026-12-09)
 
 The tower rings for the first time. M1 is the ring-the-bell core, built locally by the Sunroot finale run: a deterministic wave sim, three hand-crafted towers, a live animated menu over the square, and the full test harness (smoke + bot + headless render check + tail check + screenshots).
@@ -25,10 +42,12 @@ The tower rings for the first time. M1 is the ring-the-bell core, built locally 
 - Bot numbers: decision bot clears all 3 towers at par (4, 5, 6); no-input 0 wins; ring-nearest 0 wins; ring-loudest 0 wins; random-act 0/500 on every tower (100 seeds × 5 bases); wind-blind fails Tower 3, clears Towers 1–2.
 - `npm run render-check`: menu over live demo, real canvas clicks clear Tower 1 at par 4 (score 2350, Rank S), best saved, Tower 2 unlocks, spent-bell denial named, wait/restart/pause, late loss named, music lift, a11y toggles persist — zero console/page errors.
 - `npm run tail-check`: deep links `?tower=2&unlock=1` / `?unlock=1`, portrait fit, HUD overflow at 1280×720 — zero console/page errors.
-- `npm run screenshots`: size sweep 1280×720 / 2560×1080 / 1080×2340, inspected by eye — no clipped or overlapping elements.
+- `npm run screenshots`: 1280×720 set (menu / gameplay / mid-tune / complete / tower 3) inspected by eye — no clipped or overlapping elements. The 2560×1080, 1080×2340 and gameover-late shots are **not captured**: the swiftshader compositor cannot produce them (both capture paths time out 3/3, DSF 1 and 2). `tests/sweep-remainder.js` (`npm run sweep-remainder`) exists to capture them on a non-swiftshader browser. Responsive behavior is covered by the tail-check's portrait-500×900 and HUD-overflow checks.
 
 **Known issues**
 
+- **Raycast race after Play/replay (fixed).** Rebuilt bell meshes kept an identity `matrixWorld` until the next render, so a fast click right after Play/replay raycast the bells at the origin and missed. Fixed with `boardGroup.updateMatrixWorld(true)` at the end of `buildLevelView`.
+- **Screenshot capture under swiftshader (infra).** CDP `captureScreenshot` can spin the GPU process forever — it is now raced against a 30 s timeout with a `page.screenshot` fallback and 3 attempts in all shot helpers. Orphaned `chrome-headless-shell` processes from killed runs accumulate and starve swiftshader — kill them by PID before a capture run. The 2560×1080 / 1080×2340 / gameover-late shots remain uncaptured for this reason (see Tests above).
 - The tower holds 14 bells per tower and the HUD shows 14 brass buttons; on narrow portrait screens the button row wraps to two lines (by design — the HUD still fits, verified in tail-check).
 - `node_modules` is a symlink to the copperdeep tree for local testing; the repo itself needs `npm install` for the Playwright dev dependency (CI only runs smoke + bot, which need no install).
 - M1 has no Endless mode and no scorecard yet (the PEAK scorecard is an M5/M6 gate).
