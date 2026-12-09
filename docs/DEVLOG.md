@@ -1,5 +1,30 @@
 # Carillon — DEVLOG
 
+## v0.4.0 — M4 depth systems (2026-12-09)
+
+The two systems that were defined and locked since M1 are live in the late towers, and they change how the towers play: wind and echo decide the route, harmony decides the order, and one-strategy play fails the late game.
+
+**What shipped**
+
+- **Echo (Towers 8 + 10)** — a wave that hits a stone wall head-on now reverses and travels back across the square. Each echo tower hides a listener behind a bell, where no direct wave can ever reach them: Tower 8's Stefan stands at (0,4) behind the E bell at (1,4), and only the echo off the wall at (3,4) reaches him; Tower 10's Clara stands at (1,2) behind the G bell at (4,2), and her echo off the wall at (5,2) only sings once Ingrid has heard her wind note (an unheard Ingrid swallows the returning wave). The echo is marked where it happens: an "Echo off the stone!" pop, a cool burst at the wall, a low repeat tone, and the wave animation now shows the whole journey — bell, stone, and back — instead of starting at the wall.
+- **Harmony (Towers 11 + 12)** — Clara (Tower 11) waits for D+E, Anya (Tower 12) for F+A. Each wave that reaches them adds its note; their bubble lights the heard notes, their board pip reads as half-heard, and the lane behind them stays blocked until the chord is complete. A chord costs two rings for one listener, so the chord towers run one ring over their listener count (pars 15 and 16, budgets 18 and 19). The second chord note arrives by a dedicated bell: Tower 11's E bell at (6,4) faces north straight down column 6 to Clara, Tower 12's A bell at (6,0) faces south straight down column 6 to Anya.
+- **Wind gauge** — the HUD wind readout now counts the wind's strength: direction, how many gust cells the square holds, and how many have bent a wave this tune, with a thin brass bar that fills as gusts are used. The gusts keep working after they are counted — the gauge is state, not a resource.
+- **Stale-state fixes (M3 live-playtest findings)** — a fresh tune no longer inherits the last tune's toast (hidden + timer cleared on restart, win, and loss), leftover pops are cleared, and the pooled particles are deactivated on restart and on quitting to the menu, so win bursts no longer drift into the next run or the menu backdrop.
+- **Chips unlocked** — the WIND & ECHOES and HARMONY chips now describe the live rules on click instead of saying "locked", and the how-to panel teaches both systems.
+
+**Tests**
+
+- `npm test`: smoke **256/256** + bot all gates.
+- `node tests/render-check.js`: **42/42** (33 carried + 9 new M4 checks: echo satisfies + names the wall, echo trauma, chord partial pop + pip, chord clear at par 15 / score 5350, wind gauge 0/1 → 1/1, restart clears toast + particles), 0 console/page errors.
+- `node tests/tail-check.js`: **12/12**, 0 errors.
+
+**Design decisions worth recording**
+
+- *An echo-only listener must stand behind the bell.* The return leg retraces cells the direct wave already passed, so any listener on it (except behind the bell) is directly reachable. The design rule is now written in `physics.js`: bell, wall one or two cells ahead, listener one or two cells behind the bell, and no other bell of that note with a line to them.
+- *A wall first-step is a bounce, not a denial — but only with echo.* Tower 10's echo bell faces its wall one cell away, so the old `firstStepBlocked` denied the ring. The rule now takes the level's echo flag: a wall first-step bounces (a real ring, costs a turn), the edge is still blocked. The echo-blind solver clone (echo: false) still denies it, which is what makes the echo-blind gate work.
+- *A chord's second note needs a dedicated bell whose path matches nobody else.* The smoke invariant is chord-aware now (one bell per note waited for; a bell matches at most one listener). The first chord designs failed it: a second note borrowed from another listener's bell always matched two listeners geometrically, so both chord towers use a dedicated column bell whose note no other listener in that column waits for (E for Clara — Anya/Bram/Greta want G/A/C; A for Anya — Bram/Greta/Otto want C/G/F).
+- *The wind gauge counts use, not a resource.* Gusts bend every wave that crosses them and never run out; inventing a depleting gust would have changed the solver's state space for a display. The gauge shows direction + total gust cells + bent-so-far, which is honest state and still makes the wind countable.
+
 ## v0.3.0 — M3 feel & juice (2026-12-09)
 
 Every event now fires its full feedback bundle within ~100ms, and no event is silent anymore. The highest-value fixes from the M1/M2 playtests land here: wrong rings read, waves read, the score runs live, buttons and bells are one instrument, and deadlines explain themselves at the moment they matter.
