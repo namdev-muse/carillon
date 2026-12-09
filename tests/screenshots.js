@@ -1,4 +1,4 @@
-// Carillon v0.4.0 — screenshot sweep.
+// Carillon v0.5.0 — screenshot sweep.
 // Serves the game dir over local HTTP, loads it in a headless
 // browser, and captures menu + gameplay + towers 2/3 + fail states
 // at 1280x720 (the README shots) plus 2560x1080 and 1080x2340

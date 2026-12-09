@@ -1,4 +1,4 @@
-// Carillon v0.4.0 — headless browser render check.
+// Carillon v0.5.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless
 // browser, and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (the demo square replays
@@ -35,6 +35,10 @@
 //     + pip partial) and the chord completes only on the second
 //     note; the wind gauge counts bent gusts; a restart clears
 //     the stale toast and the pooled particles (M3 findings)
+//   - M5 graphics/menu max-out: R restarts from the win panel;
+//     a satisfied listener lights a lantern in the 3D square;
+//     a restart clears the toast TEXT from the DOM, not just its
+//     visibility (M4 live-playtest findings)
 //   - accessibility toggles (shake/flash/music/text/contrast)
 //     apply and persist
 //   - zero console errors and zero page errors
@@ -236,7 +240,7 @@ try {
   check('menu shows the version, no engine text', await page.evaluate(() => {
     const v = document.querySelector('#menu-version').textContent;
     const body = document.body.innerText;
-    return v.includes('v0.4.0') && !body.includes('Three.js') && !body.includes('0.160.0');
+    return v.includes('v0.5.0') && !body.includes('Three.js') && !body.includes('0.160.0');
   }));
   check('menu lists 12 towers in the tower select', await page.evaluate(() => {
     document.querySelector('#btn-levels').click();
@@ -313,8 +317,14 @@ try {
   }));
   await shot(page, 'complete-1280x720.png');
 
+  // --- M5: R restarts from the win panel (M4 live-playtest finding) ------
+  await page.keyboard.press('r');
+  await page.waitForFunction(() => window.__carillon.state.phase === 'playing', null, { timeout: 15000 });
+  check('R restarts from the complete screen (turn back to 0)', await page.evaluate(() =>
+    window.__carillon.info().turn === 0 && window.__carillon.state.phase === 'playing'));
+
   // --- named denial: ringing a spent bell ----------------------------------
-  await page.click('#btn-replay');
+  // (The run above already restarted via R, so no #btn-replay click.)
   await page.waitForFunction(() => window.__carillon.info().turn === 0, null, { timeout: 15000 });
   const posC1 = await page.evaluate(() => window.__carillon.bellScreen('c1'));
   await page.mouse.click(posC1.x, posC1.y);
@@ -383,6 +393,12 @@ try {
   await page.evaluate(() => window.__carillon.ring('c1'));
   await page.waitForFunction(() => window.__carillon.info().turn === 1, null, { timeout: 15000 });
   check('music gains a voice once a listener is satisfied', await page.evaluate(() => window.__carillon.audio().voices === 2));
+  // M5: the satisfied listener lights a lantern in the 3D square
+  // (world-visible progression, not just a pip on the board).
+  check('a satisfied listener lights a lantern in the square', await page.evaluate(() => {
+    const v = window.__carillon.views().find((x) => x.id === 'a');
+    return v && v.gathered === true && v.lantern === true;
+  }));
   check('HUD score runs live (300 per listener heard)', await page.evaluate(() =>
     document.getElementById('hud-score').textContent.includes('Score 300')));
 
@@ -524,6 +540,7 @@ try {
   await page.waitForFunction(() => window.__carillon.info().turn === 0, null, { timeout: 15000 });
   check('restart clears the stale toast and the pooled particles', await page.evaluate(() =>
     document.getElementById('hud-toast').classList.contains('hidden') &&
+    document.getElementById('hud-toast').textContent === '' &&
     window.__carillon.feel().particles === 0));
 
   console.log(`\nrender-check: ${passed} passed, ${failed} failed; ${errors.length} console/page errors`);
