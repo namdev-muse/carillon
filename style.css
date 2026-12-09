@@ -87,10 +87,15 @@ body.reduce-flashing .hit-flash { display: none; }
   background: linear-gradient(90deg, var(--brass-dark), var(--brass-bright));
   transition: width 300ms ease;
 }
-.hud-listeners, .hud-wind {
+.hud-listeners {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: #cfd6e4;
+}
+.hud-wind {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 12px; color: #cfd6e4; white-space: nowrap;
 }
+#hud-listeners-pips { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .hud-listeners-label, .hud-wind-label {
   font-family: var(--serif); letter-spacing: 0.12em; color: var(--brass-bright); font-size: 11px;
 }

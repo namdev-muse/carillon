@@ -1,4 +1,4 @@
-// Carillon v0.1.0 — a 3D bell-ringing wave puzzle (Three.js).
+// Carillon v0.2.0 — a 3D bell-ringing wave puzzle (Three.js).
 //
 // An alpine village square at dusk. The tower holds bells on a
 // grid; each turn the player taps ONE bell to ring it. The ring
