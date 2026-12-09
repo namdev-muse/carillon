@@ -176,7 +176,11 @@ body.reduce-flashing .hit-flash { display: none; }
 
 /* toast + pops */
 .hud-toast {
-  position: fixed; top: 96px; left: 50%; transform: translateX(-50%); z-index: 11;
+  /* M5: top 180px — the old 96px sat on top of the listener
+     board's wrapped second row on 11+ listener towers (Tower 8/12
+     at 1280x720); the toast is transient and pointer-events-none,
+     so it now floats clear of the HUD over the square. */
+  position: fixed; top: 180px; left: 50%; transform: translateX(-50%); z-index: 11;
   font-family: var(--serif); font-size: 17px; color: var(--snow);
   background: rgba(18, 26, 46, 0.92); border: 1px solid var(--brass);
   border-radius: 8px; padding: 8px 18px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
