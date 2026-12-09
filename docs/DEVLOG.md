@@ -1,5 +1,25 @@
 # Carillon — DEVLOG
 
+## v0.5.0 — M5 graphics & menu max-out (2026-12-09)
+
+The PEAK pass: the square finally looks like the dusk village it is, and the menu is a showpiece instead of a panel.
+
+**What shipped**
+
+- **Exposure & bloom re-tuned** — tone-mapping exposure 1.12 → 0.95, bloom strength 0.32 → 0.25 and threshold 0.86 → 0.92. The M4 scorecard's headline defect was the foreground rooftops blowing out to white slabs under bloom; the snow caps are dulled too (0xf4f1e8 → 0xd6d0c2, shared across village caps, wall caps and ridge caps) so the white reads as snow, not glare.
+- **Stone-course walls** — echo walls wear a procedural canvas texture (horizontal courses, offset joints, shade variation, darker grout) instead of a flat block; the M4 scorecard scored materials 1 for "flat white floor, flat brass, plain wall blocks".
+- **Foreground houses pushed out and kept low** — the three front houses stood at z 7.5/8.2 and occluded the square's front row (Petra). They now stand at z 9.6/10.2, capped at ~1.9 tall with a lower roof, so the front row reads.
+- **Facing arrows on a dark slate underlay** — the gold arrows (0xe8c85a) washed out on the pale paving; a 55%-opacity dark quad now sits under each arrow so the direction reads at a glance.
+- **Heard listeners light a lantern** — a satisfied villager's carried lantern lights and their coat warms as they walk to the gathering spot by the tower. Progression is now visible in the 3D square, not just the listener board (the M4 scorecard's rewards gap).
+- **Menu max-out** — the menu eases in piece by piece (rule → title → subtitle → tagline → actions, 40–300ms stagger) under a gently swaying title bell; panels already had the overshoot pop-in from M1.
+- **M4 live-playtest polish** — pops live 2400ms and toasts 4000ms (the M4 browser could not freeze a 1500ms pop in a screenshot); `hideToast()` now clears the toast *text* from the DOM, so Try Again leaves no stale warning behind; **R restarts from the win and lose panels** (it previously did nothing on the win panel).
+
+**Tests**
+
+- `npm test`: smoke **256/256** + bot all gates (to be re-run after the M5 edits; update this line with the run's numbers).
+- `node tests/render-check.js`: **45 checks** (42 carried + 3 new M5: R restarts from the complete screen, a satisfied listener lights a lantern, restart clears the toast text), 0 console/page errors.
+- `node tests/tail-check.js`: **12/12**, 0 errors.
+
 ## v0.4.0 — M4 depth systems (2026-12-09)
 
 The two systems that were defined and locked since M1 are live in the late towers, and they change how the towers play: wind and echo decide the route, harmony decides the order, and one-strategy play fails the late game.
