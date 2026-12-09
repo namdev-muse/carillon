@@ -1,4 +1,4 @@
-// Carillon v0.1.0 — bot harness (anti-slop gates).
+// Carillon v0.2.0 — bot harness (anti-slop gates).
 // Run: node tests/bot.js
 //
 // Gates:
@@ -14,9 +14,10 @@
 //    level: the tower holds many bells, only a few are the right
 //    ones, the ordering rule forces a sequence, and the deadlines
 //    are tight — blind ringing cannot flail into a win.
-//  - Wind-blind bot (the solver with gusts disabled) fails L3,
-//    where the gust is the only route to Marta, and still clears
-//    the calm levels L1/L2.
+//  - Wind-blind bot (the solver with gusts disabled) fails every
+//    wind level (3, 5, 7, 9, 10, 12), where a gust bend is the
+//    only route to at least one listener, and still clears the
+//    calm levels (1, 2, 4, 6, 8, 11).
 import { LEVELS, startRun, act, solve, mulberry32 } from '../physics.js';
 
 let failed = 0;
@@ -115,10 +116,12 @@ for (const level of LEVELS) {
   }
   check(`L${level.id}: random-act bot wins 0/500 across 5 seed bases`, totalWins === 0, `wins=${totalWins}`);
 
-  // Wind-blind: the solver with gusts disabled.
+  // Wind-blind: the solver with gusts disabled. Wind levels hold
+  // a listener reachable only via a gust bend; calm levels clear.
+  const WIND_LEVELS = new Set([3, 5, 7, 9, 10, 12]);
   const blind = solve(level, { ignoreWind: true });
-  if (level.id === 3) {
-    check(`L${level.id}: wind-blind bot fails (the gust is the only route)`,
+  if (WIND_LEVELS.has(level.id)) {
+    check(`L${level.id}: wind-blind bot fails (a gust is the only route)`,
       blind === null || blind.turns > level.budget, blind ? `wind-blind=${blind.turns}` : 'no wind-blind solution');
   } else {
     check(`L${level.id}: wind-blind bot clears the calm level`,

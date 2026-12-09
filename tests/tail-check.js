@@ -1,4 +1,4 @@
-// Carillon v0.1.0 — tail check: the short deep-link / a11y /
+// Carillon v0.2.0 — tail check: the short deep-link / a11y /
 // portrait / HUD-overflow tail of render-check.js, split out so
 // it runs on its own. (The full render-check's long swiftshader
 // session is slow, so the tail proves in isolation what it
@@ -207,7 +207,7 @@ try {
   await shot(tower2, 'tower2-1280x720.png');
   await tower2.close();
   const unlock = await fresh(`http://127.0.0.1:${port}/?unlock=1`);
-  check('deep link ?unlock=1 unlocks all 3 towers', await unlock.evaluate(() => window.__carillon.save.unlocked === 3));
+  check('deep link ?unlock=1 unlocks all 12 towers', await unlock.evaluate(() => window.__carillon.save.unlocked === 12));
   await unlock.evaluate(() => window.__carillon.startLevel(3));
   check('tower 3 shows 6 listeners and a wind readout (S · gust)', await unlock.evaluate(() => {
     const pips = document.querySelectorAll('#hud-listeners-pips .listener-pip').length;

@@ -1,4 +1,4 @@
-// Carillon v0.1.0 — smoke tests for the pure sim (physics.js).
+// Carillon v0.2.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, LEVELS, NOTES, levelById, parseLevel,
@@ -15,8 +15,8 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Carillon ' + VERSION);
-check('version is 0.1.0', VERSION === '0.1.0', VERSION);
-check('3 levels defined', LEVELS.length === 3);
+check('version is 0.2.0', VERSION === '0.2.0', VERSION);
+check('12 levels defined', LEVELS.length === 12);
 check('notes are C D E F G A', NOTES.join('') === 'CDEFGA');
 
 // --- level data sanity + solver pars ----------------------------------------
@@ -48,10 +48,47 @@ for (const level of LEVELS) {
       `score=${replay.score}`);
   }
 }
-check('solver pars strictly increasing (4 < 5 < 6)',
-  pars.length === 3 && pars.every((p, i) => i === 0 || p > pars[i - 1]), pars.join(','));
-check('solver pars are the recorded pars 4,5,6',
-  pars.join(',') === '4,5,6', pars.join(','));
+check('solver pars strictly increasing (4 < 5 < ... < 15)',
+  pars.length === 12 && pars.every((p, i) => i === 0 || p > pars[i - 1]), pars.join(','));
+check('solver pars are the recorded pars 4..15',
+  pars.join(',') === '4,5,6,7,8,9,10,11,12,13,14,15', pars.join(','));
+
+// --- one bell per listener (M2 design invariant) ---------------------------
+// For each bell, trace its wave with ALL listeners satisfied (every
+// cell open) to get its full geometric path. Exactly one listener
+// in that path may match the bell's note (its target); a decoy
+// matches none. And each listener must be reachable by exactly one
+// bell — otherwise the solver state space and the bot gates lose
+// their teeth (a second route is a second chance for blind play).
+// No bell may be first-step blocked: a blocked ring costs no turn,
+// so it cannot serve as a decoy.
+{
+  for (const level of LEVELS) {
+    const grid = parseLevel(level);
+    const allSat = new Set(level.listeners.map((l) => l.id));
+    const bellPath = new Map();
+    let ok = true;
+    for (const b of level.bells) {
+      if (firstStepBlocked(grid, b)) { ok = false; console.error(`    L${level.id}: bell ${b.id} is first-step blocked`); }
+      const tr = traceWave(grid, b, level.listeners, allSat, { wind: level.wind, echo: level.echo });
+      const inPath = level.listeners.filter((l) => tr.path.some((c) => c.x === l.x && c.y === l.y));
+      const matching = inPath.filter((l) => l.note === b.note);
+      if (matching.length > 1) { ok = false; console.error(`    L${level.id}: bell ${b.id} matches ${matching.length} listeners`); }
+      bellPath.set(b.id, { inPath, matching });
+    }
+    let nCorrect = 0;
+    for (const l of level.listeners) {
+      const reachers = level.bells.filter((b) => {
+        const bp = bellPath.get(b.id);
+        return bp.inPath.some((x) => x.id === l.id) && b.note === l.note;
+      });
+      if (reachers.length !== 1) { ok = false; console.error(`    L${level.id}: listener ${l.id} reachable by ${reachers.length} bells`); }
+    }
+    for (const bp of bellPath.values()) if (bp.matching.length === 1) nCorrect++;
+    if (nCorrect !== level.listeners.length) ok = false;
+    check(`L${level.id}: one bell per listener (${nCorrect} correct bells, rest pure decoys)`, ok);
+  }
+}
 
 // --- L1: the tutorial chain, step by step -----------------------------------
 {
@@ -249,8 +286,10 @@ check('solver pars are the recorded pars 4,5,6',
     traceCalm.reached.length === 0 && traceCalm.path.every((c) => c.y === 1), JSON.stringify(traceCalm.path));
   check('L3: the wind-blind solver finds no solution (the gust is required)',
     solve(l3, { ignoreWind: true }) === null);
-  check('L1/L2: the wind-blind solver still clears the calm levels',
-    solve(levelById(1), { ignoreWind: true }) !== null && solve(levelById(2), { ignoreWind: true }) !== null);
+  check('calm levels: the wind-blind solver still clears them',
+    [1, 2, 4, 6, 8, 11].every((id) => solve(levelById(id), { ignoreWind: true }) !== null));
+  check('wind levels: the wind-blind solver finds no solution',
+    [3, 5, 7, 9, 10, 12].every((id) => solve(levelById(id), { ignoreWind: true }) === null));
 }
 
 // --- walls block waves ----------------------------------------------------------
@@ -290,7 +329,7 @@ check('solver pars are the recorded pars 4,5,6',
     const sol = solve(level);
     return sol !== null && sol.turns === 1;
   })());
-  check('echo: M1 levels do not opt in', LEVELS.every((l) => l.echo === false));
+  check('echo: M1–M2 levels do not opt in', LEVELS.every((l) => l.echo === false));
 }
 
 // --- harmony (M4 — defined + unit-tested, NOT used by M1 levels) ----------------
@@ -333,7 +372,7 @@ check('solver pars are the recorded pars 4,5,6',
     const sol = solve(level2);
     return sol !== null && sol.turns === 2;
   })());
-  check('harmony: M1 listeners are all single-note', LEVELS.every((l) => l.listeners.every((li) => li.chord === null)));
+  check('harmony: M1–M2 listeners are all single-note', LEVELS.every((l) => l.listeners.every((li) => li.chord === null)));
 }
 
 // --- wrong-note listeners absorb the wave ---------------------------------------

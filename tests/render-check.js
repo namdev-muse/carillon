@@ -1,4 +1,4 @@
-// Carillon v0.1.0 — headless browser render check.
+// Carillon v0.2.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless
 // browser, and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (the demo square replays
@@ -224,11 +224,11 @@ try {
   check('menu shows the version, no engine text', await page.evaluate(() => {
     const v = document.querySelector('#menu-version').textContent;
     const body = document.body.innerText;
-    return v.includes('v0.1.0') && !body.includes('Three.js') && !body.includes('0.160.0');
+    return v.includes('v0.2.0') && !body.includes('Three.js') && !body.includes('0.160.0');
   }));
-  check('menu lists 3 towers in the tower select', await page.evaluate(() => {
+  check('menu lists 12 towers in the tower select', await page.evaluate(() => {
     document.querySelector('#btn-levels').click();
-    return document.querySelectorAll('#level-grid .track-card').length === 3;
+    return document.querySelectorAll('#level-grid .track-card').length === 12;
   }));
   await page.click('#btn-levels-back');
   await shot(page, 'menu-1280x720.png');
