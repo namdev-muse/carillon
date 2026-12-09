@@ -1,4 +1,4 @@
-// Carillon v0.5.0 — smoke tests for the pure sim (physics.js).
+// Carillon v0.5.1 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, LEVELS, NOTES, levelById, parseLevel,
@@ -15,7 +15,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Carillon ' + VERSION);
-check('version is 0.5.0', VERSION === '0.5.0', VERSION);
+check('version is 0.5.1', VERSION === '0.5.1', VERSION);
 check('12 levels defined', LEVELS.length === 12);
 check('notes are C D E F G A', NOTES.join('') === 'CDEFGA');
 

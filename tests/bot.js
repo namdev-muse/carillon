@@ -1,4 +1,4 @@
-// Carillon v0.5.0 — bot harness (anti-slop gates).
+// Carillon v0.5.1 — bot harness (anti-slop gates).
 // Run: node tests/bot.js
 //
 // Gates:
